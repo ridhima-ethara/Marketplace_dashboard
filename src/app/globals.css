@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Ethara brand tokens: magenta accent on white, charcoal and soft greys. */
+@theme {
+  --color-brand-50: #fdf2fe;
+  --color-brand-100: #fbe3fc;
+  --color-brand-200: #f6c2f8;
+  --color-brand-300: #f08ff3;
+  --color-brand-400: #ea4dee;
+  --color-brand-500: #ee00ee;
+  --color-brand-600: #c400c8;
+  --color-brand-700: #9e00a3;
+  --color-brand-800: #7a0580;
+  --color-brand-900: #520656;
+
+  --color-ink-950: #0b0e14;
+  --color-ink-900: #14171f;
+  --color-ink-800: #1f232d;
+  --color-ink-700: #2c313d;
+  --color-ink-600: #4a5060;
+  --color-ink-500: #6b7180;
+  --color-ink-400: #9aa0ad;
+  --color-ink-300: #c9cdd6;
+  --color-ink-200: #e3e6ec;
+  --color-ink-100: #eef0f4;
+  --color-ink-50: #f7f8fc;
+
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-card: 0 1px 2px rgb(11 14 20 / 0.04), 0 1px 3px rgb(11 14 20 / 0.06);
+  --shadow-pop: 0 8px 24px rgb(11 14 20 / 0.12), 0 2px 6px rgb(11 14 20 / 0.08);
+
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+}
+
+html {
+  color-scheme: light;
+}
+
+/* ---- Dark mode -------------------------------------------------------------
+ * Every component colours itself with theme tokens (ink, brand, white, status
+ * hues), so dark mode only remaps those tokens: the ink scale inverts, "white"
+ * becomes the card surface, and status tints become deep tints with light text.
+ * Toggled by the `dark` class on <html> (see ThemeToggle / theme script). */
+html.dark {
+  color-scheme: dark;
+
+  --color-ink-950: #f7f8fc;
+  --color-ink-900: #eef0f4;
+  --color-ink-800: #e1e4ea;
+  --color-ink-700: #cfd3dc;
+  --color-ink-600: #b4bac6;
+  --color-ink-500: #9097a5;
+  --color-ink-400: #6f7685;
+  --color-ink-300: #3d4350;
+  --color-ink-200: #2a2f3a;
+  --color-ink-100: #1b1f28;
+  --color-ink-50: #0b0e14;
+  --color-white: #12151c;
+
+  --color-brand-50: #2a0a2c;
+  --color-brand-100: #3a0b3d;
+  --color-brand-200: #5c1061;
+  --color-brand-300: #8a1690;
+  --color-brand-400: #e05ce4;
+  --color-brand-600: #e04ae4;
+  --color-brand-700: #f08ff3;
+  --color-brand-800: #f6c2f8;
+  --color-brand-900: #fbe3fc;
+
+  --color-emerald-50: #0e2a20;
+  --color-emerald-200: #1e5641;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-rose-50: #2e1017;
+  --color-rose-200: #6b1f2d;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-amber-50: #2b1f08;
+  --color-amber-200: #6b4a10;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-sky-50: #0c2233;
+  --color-sky-200: #14476b;
+  --color-sky-800: #bae6fd;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+/* Regions that are dark in both themes (sidebar, media/image/DICOM viewers,
+ * login brand panel) keep the light-theme token values they were designed with. */
+html.dark .tokens-light {
+  --color-ink-950: #0b0e14;
+  --color-ink-900: #14171f;
+  --color-ink-800: #1f232d;
+  --color-ink-700: #2c313d;
+  --color-ink-600: #4a5060;
+  --color-ink-500: #6b7180;
+  --color-ink-400: #9aa0ad;
+  --color-ink-300: #c9cdd6;
+  --color-ink-200: #e3e6ec;
+  --color-ink-100: #eef0f4;
+  --color-ink-50: #f7f8fc;
+  --color-white: #fff;
+  --color-brand-400: #ea4dee;
+  --color-brand-600: #c400c8;
+}
+
+body {
+  background: var(--color-ink-50);
+  color: var(--color-ink-900);
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-brand-900);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Tabular figures for metrics and tables. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-ink-100) 0px, var(--color-ink-50) 120px, var(--color-ink-100) 240px);
+  background-size: 800px 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* Prose used for rendered markdown / docx previews. */
+.doc-prose {
+  line-height: 1.65;
+  color: var(--color-ink-800);
+}
+.doc-prose h1 { font-size: 1.6rem; font-weight: 600; margin: 1.2em 0 0.5em; }
+.doc-prose h2 { font-size: 1.3rem; font-weight: 600; margin: 1.1em 0 0.5em; }
+.doc-prose h3 { font-size: 1.1rem; font-weight: 600; margin: 1em 0 0.4em; }
+.doc-prose p { margin: 0.6em 0; }
+.doc-prose ul { list-style: disc; padding-left: 1.4em; margin: 0.6em 0; }
+.doc-prose ol { list-style: decimal; padding-left: 1.4em; margin: 0.6em 0; }
+.doc-prose table { border-collapse: collapse; margin: 1em 0; font-size: 0.9em; }
+.doc-prose th, .doc-prose td { border: 1px solid var(--color-ink-200); padding: 0.35em 0.6em; text-align: left; vertical-align: top; }
+.doc-prose th { background: var(--color-ink-50); font-weight: 600; }
+.doc-prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--color-ink-100); padding: 0.1em 0.35em; border-radius: 4px; }
+.doc-prose pre { background: #0b0e14; color: #e8eaf0; padding: 1em; border-radius: 8px; overflow: auto; }
+.doc-prose pre code { background: none; padding: 0; color: inherit; }
+.doc-prose a { color: var(--color-brand-700); text-decoration: underline; }
+.doc-prose img { max-width: 100%; height: auto; }
+.doc-prose blockquote { border-left: 3px solid var(--color-brand-300); padding-left: 1em; color: var(--color-ink-600); }
+
+/* pptx-preview renders into this container. */
+.pptx-host .pptx-preview-wrapper { background: transparent !important; }
