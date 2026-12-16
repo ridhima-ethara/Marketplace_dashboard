@@ -73,7 +73,8 @@ export async function recordAudit(actor: AuditActor | null, e: AuditInput): Prom
 }
 
 export async function recordAdminAudit(
-  actor: AuditActor,
+  // userId is null for an operator working from the command line.
+  actor: Omit<AuditActor, "userId"> & { userId: string | null },
   e: {
     action: string;
     targetType: string;

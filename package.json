@@ -18,6 +18,7 @@
     "db:sync-sheet": "tsx --conditions=react-server --env-file=.env.local scripts/sync-sheet.ts",
     "jobs:maintenance": "tsx scripts/maintenance.ts",
     "db:backup": "bash scripts/backup.sh",
+    "auth:set-password": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/set-password.ts",
     "start:prod": "tsx scripts/migrate.ts && next start",
     "catalogue:import": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/catalogue-import.ts",
     "catalogue:index": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/catalogue-index.ts",

@@ -9,7 +9,7 @@ const input =
   "h-10 w-full rounded-lg border border-ink-200 bg-white px-3 text-sm text-ink-900 outline-none transition-colors placeholder:text-ink-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20";
 const label = "mb-1.5 block text-[13px] font-medium text-ink-700";
 
-/** Email and password sign-in and sign-up for buyers. */
+/** Email and password sign-in (buyers and staff) and sign-up (buyers). */
 export function PasswordSignIn({ returnTo }: { returnTo: string }) {
   const [mode, setMode] = useState<Mode>("signin");
   const [busy, setBusy] = useState(false);

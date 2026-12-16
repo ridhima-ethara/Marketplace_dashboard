@@ -33,7 +33,7 @@ export const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice
 /** User-facing text for each failure. */
 export const PASSWORD_ERRORS: Record<string, string> = {
   invalid: "Email or password is incorrect.",
-  staff: "Ethara staff sign in with Google.",
+  staff: "Ethara staff accounts are set up by an admin. Sign in with the password you were given.",
   pending: "Your account is waiting for approval. Your Ethara contact will let you know.",
   disabled: "Your access has been disabled.",
   not_authorized: "This account doesn't have access any more. Your Ethara contact can restore it.",

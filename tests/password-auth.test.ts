@@ -9,6 +9,7 @@ const SCHEMA = `t_pw_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const BASE = process.env.TEST_DATABASE_URL ?? `postgres://${userInfo().username}@localhost:5432/ethara_sourcing_test`;
 process.env.DATABASE_URL = `${BASE}?options=${encodeURIComponent(`-c search_path=${SCHEMA},public`)}`;
 process.env.ALLOWED_EMAIL_DOMAINS = "ethara.ai";
+process.env.BOOTSTRAP_ADMIN_EMAILS = "first.admin@ethara.ai";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/server/mailer", () => ({ notifyTeam: async () => {}, mailAvailabl
 import { pool, query, queryOne } from "@/lib/server/db";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/server/passwords";
 import { signInWithPassword, signUpWithPassword } from "@/lib/server/password-auth";
+import { setPassword } from "@/lib/server/password-admin";
 import { addBuyerAccess, decideAccessRequest } from "@/lib/server/buyer-access";
 
 const ctx = { ip: "127.0.0.1", userAgent: "vitest", returnTo: "/catalogue" };
@@ -68,9 +70,10 @@ describe("passwords", () => {
 });
 
 describe("sign-up and sign-in", () => {
-  it("refuses staff emails", async () => {
+  it("doesn't let staff emails sign themselves up", async () => {
     expect(await up("person@ethara.ai")).toMatchObject({ ok: false, reason: "staff" });
-    expect(await signInWithPassword({ email: "person@ethara.ai", password: PW }, ctx)).toMatchObject({ ok: false, reason: "staff" });
+    expect(await up("first.admin@ethara.ai")).toMatchObject({ ok: false, reason: "staff" });
+    expect(await signInWithPassword({ email: "person@ethara.ai", password: PW }, ctx)).toMatchObject({ ok: false, reason: "invalid" });
   });
 
   it("queues an unknown email for approval, then lets it in once approved", async () => {
@@ -120,8 +123,60 @@ describe("sign-up and sign-in", () => {
 
   it("logs failures without the password", async () => {
     const rows = await query<{ reason: string }>(`SELECT reason FROM login_events WHERE idp = 'password' AND result = 'failure'`);
-    expect(rows.map((r) => r.reason)).toEqual(expect.arrayContaining(["staff_use_google", "wrong_password", "not_approved_yet", "unknown_email", "account_disabled"]));
+    expect(rows.map((r) => r.reason)).toEqual(expect.arrayContaining(["wrong_password", "not_approved_yet", "unknown_email", "account_disabled"]));
     const all = JSON.stringify(await query(`SELECT * FROM login_events`));
     expect(all).not.toContain(PW);
+  });
+});
+
+describe("staff and admin passwords (set by an operator)", () => {
+  const STAFF_PW = "staff password 2026";
+
+  it("lets staff added in User Management sign in once a password is set", async () => {
+    await query(`INSERT INTO users (email, role, provisioned_by) VALUES ('staff@ethara.ai', 'team_member', 'admin@ethara.ai')`);
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: STAFF_PW }, ctx)).toMatchObject({ ok: false, reason: "invalid" });
+
+    const r = await setPassword("Staff@Ethara.ai", STAFF_PW, "test operator");
+    expect(r).toMatchObject({ role: "team_member", created: false });
+    jar.clear();
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: STAFF_PW }, ctx)).toMatchObject({ ok: true, role: "team_member" });
+    expect(jar.size).toBe(1);
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: PW }, ctx)).toMatchObject({ ok: false, reason: "invalid" });
+
+    const audit = await queryOne<{ actor_id: string | null; actor_email: string }>(
+      `SELECT actor_id, actor_email FROM admin_audit_events WHERE action = 'user.password_set' AND target_id = $1`,
+      [r.userId],
+    );
+    expect(audit).toEqual({ actor_id: null, actor_email: "test operator" });
+    expect(JSON.stringify(await query(`SELECT * FROM admin_audit_events`))).not.toContain(STAFF_PW);
+  });
+
+  it("ends open sessions when a password is reset", async () => {
+    const r = await setPassword("staff@ethara.ai", "a newer staff password", "test operator");
+    expect(r.sessionsEnded).toBe(1);
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: STAFF_PW }, ctx)).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: "a newer staff password" }, ctx)).toMatchObject({ ok: true });
+  });
+
+  it("creates a bootstrap admin, but no other missing account", async () => {
+    await expect(setPassword("stranger@ethara.ai", STAFF_PW, "test operator")).rejects.toThrow(/No account/);
+    const r = await setPassword("first.admin@ethara.ai", STAFF_PW, "test operator");
+    expect(r).toMatchObject({ role: "admin", created: true });
+    expect(await signInWithPassword({ email: "first.admin@ethara.ai", password: STAFF_PW }, ctx)).toMatchObject({ ok: true, role: "admin" });
+  });
+
+  it("refuses weak passwords and disabled accounts", async () => {
+    await expect(setPassword("staff@ethara.ai", "short", "test operator")).rejects.toThrow(/at least/);
+    await query(`UPDATE users SET status = 'disabled' WHERE email = 'staff@ethara.ai'`);
+    await expect(setPassword("staff@ethara.ai", STAFF_PW, "test operator")).rejects.toThrow(/disabled/);
+    expect(await signInWithPassword({ email: "staff@ethara.ai", password: "a newer staff password" }, ctx)).toMatchObject({ ok: false, reason: "disabled" });
+  });
+
+  it("still checks the buyer list for buyers", async () => {
+    await query(`UPDATE users SET status = 'active' WHERE email = 'listed@buyer.com'`);
+    await setPassword("listed@buyer.com", STAFF_PW, "test operator");
+    expect(await signInWithPassword({ email: "listed@buyer.com", password: STAFF_PW }, ctx)).toMatchObject({ ok: true, role: "buyer" });
+    await query(`DELETE FROM buyer_access WHERE value = 'listed@buyer.com'`);
+    expect(await signInWithPassword({ email: "listed@buyer.com", password: STAFF_PW }, ctx)).toMatchObject({ ok: false, reason: "not_authorized" });
   });
 });

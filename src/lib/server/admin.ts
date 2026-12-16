@@ -23,6 +23,7 @@ export type AdminUserRow = {
   status: "active" | "disabled";
   idp: string | null;
   idp_subject: string | null;
+  has_password: boolean;
   provisioned_by: string;
   created_at: string;
   last_login_at: string | null;
@@ -52,6 +53,7 @@ export async function listUsers(): Promise<AdminUserRow[]> {
   const [rows, matrix] = await Promise.all([
     query<Omit<AdminUserRow, "protected" | "effective">>(
       `SELECT u.id, u.email, u.name, u.role, u.status, u.idp, u.idp_subject, u.provisioned_by, u.created_at, u.last_login_at,
+              EXISTS (SELECT 1 FROM user_passwords p WHERE p.user_id = u.id) AS has_password,
               (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.ended_at IS NULL AND s.expires_at > now()) AS active_sessions,
               coalesce((SELECT array_agg(lead_id ORDER BY lead_id) FROM user_company_access a WHERE a.user_id = u.id), '{}') AS companies,
               coalesce((SELECT jsonb_object_agg(o.permission, o.granted) FROM user_permission_overrides o WHERE o.user_id = u.id), '{}'::jsonb) AS overrides

@@ -31,6 +31,7 @@ type UserRow = {
   role: Role;
   status: "active" | "disabled";
   idp_subject: string | null;
+  has_password: boolean;
   provisioned_by: string;
   created_at: string;
   last_login_at: string | null;
@@ -170,7 +171,7 @@ export function UsersClient({ selfId }: { selfId: string }) {
                           )}
                         </div>
                         <div className="text-[12px] text-ink-500">
-                          {u.name ?? "—"} · {u.idp_subject ? "Google account linked" : "Not signed in yet"} · added by {u.provisioned_by}
+                          {u.name ?? "—"} · {[u.has_password && "Password set", u.idp_subject && "Google account linked"].filter(Boolean).join(" · ") || "No password yet"} · added by {u.provisioned_by}
                         </div>
                       </td>
                       <td className="px-4 py-3">

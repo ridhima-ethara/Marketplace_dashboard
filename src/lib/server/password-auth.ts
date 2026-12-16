@@ -9,18 +9,24 @@ import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from
 import { isProtectedAdmin, type Role } from "../shared/permissions";
 
 /**
- * Email and password accounts, for buyers only. Ethara staff and admins sign
- * in with Google, so a password can never open the internal console.
+ * Email and password accounts.
  *
- * There are no codes or links, so owning the email is never proven. Access
- * therefore still goes through the buyer list: a sign-up is let in at once
- * only when its exact email is on the list (an admin added it); anyone else
- * waits for approval on the Buyer Access page, like a Google sign-in does.
+ * Buyers sign themselves up. There are no codes or links, so owning the email
+ * is never proven. Access therefore still goes through the buyer list: a
+ * sign-up is let in at once only when its exact email is on the list (an
+ * admin added it); anyone else waits for approval on the Buyer Access page.
  * A domain entry or open sign-up is not enough for a password account, since
  * anyone could type any address at that domain.
+ *
+ * Ethara staff and admins can't sign themselves up, for the same reason: an
+ * admin account must never go to whoever claims its email first. Their
+ * password is set by someone with access to the server
+ * (`npm run auth:set-password -- <email>`, see password-admin.ts), and from then on they sign in here
+ * like anyone else. Google sign-in stays available to staff when configured.
  */
 
-export const PASSWORD_IDP = "password";
+export { PASSWORD_IDP } from "./password-admin";
+import { PASSWORD_IDP } from "./password-admin";
 
 /** A pending sign-up older than this can be replaced by a new one. */
 const PENDING_DAYS = 30;
@@ -32,7 +38,7 @@ export type PasswordResult =
   | { ok: true; userId: string; role: Role }
   | { ok: false; reason: PasswordFailure; message?: string };
 
-/** Staff, protected and bootstrap admin emails never get a password. */
+/** Staff, protected and bootstrap admin emails can't sign themselves up. */
 export function isStaffEmail(email: string): boolean {
   return isStaffDomain(email) || isProtectedAdmin(email) || env.bootstrapAdminEmails.includes(email);
 }
@@ -110,7 +116,6 @@ export async function signInWithPassword(input: { email: string; password: strin
     await recordLoginEvent({ event: "login", result: "failure", idp: PASSWORD_IDP, email, userId, ip: ctx.ip, userAgent: ctx.userAgent, reason: logReason });
     return { ok: false as const, reason };
   };
-  if (isStaffEmail(email)) return fail("staff", "staff_use_google");
   const password = input.password.slice(0, 1000);
 
   const user = await queryOne<{ id: string; status: string; role: Role; hash: string | null }>(
@@ -124,13 +129,15 @@ export async function signInWithPassword(input: { email: string; password: strin
     }
     if (!(await verifyPassword(password, user.hash))) return fail("invalid", "wrong_password", user.id);
     if (user.status !== "active") return fail("disabled", "account_disabled", user.id);
-    if (user.role !== "buyer") return fail("staff", "staff_use_google", user.id);
-    if (!(await buyerAccessFor(email)).allowed) return fail("not_authorized", "buyer_access_removed", user.id);
+    if (user.role === "buyer" && !(await buyerAccessFor(email)).allowed) return fail("not_authorized", "buyer_access_removed", user.id);
     await startSession(user.id, email, user.role, ctx, "signed_in");
     return { ok: true, userId: user.id, role: user.role };
   }
 
-  const signup = await queryOne<{ hash: string; name: string | null }>(`SELECT hash, name FROM password_signups WHERE email = $1`, [email]);
+  // Only buyers sign up, so a staff email without an account is simply unknown.
+  const signup = isStaffEmail(email)
+    ? null
+    : await queryOne<{ hash: string; name: string | null }>(`SELECT hash, name FROM password_signups WHERE email = $1`, [email]);
   if (!signup) {
     await burnPasswordCheck(password);
     return fail("invalid", "unknown_email");

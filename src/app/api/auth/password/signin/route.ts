@@ -5,7 +5,7 @@ import { signInWithPassword } from "@/lib/server/password-auth";
 import { json, PASSWORD_ERRORS, readJson, sameOrigin, str } from "@/lib/server/password-route";
 import { safeReturnTo } from "@/lib/shared/auth-links";
 
-/** Email and password sign-in for buyers. Responds with where to go next. */
+/** Email and password sign-in, for buyers and staff. Responds with where to go next. */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json(403, { error: "bad_origin" });
   const body = await readJson(req);

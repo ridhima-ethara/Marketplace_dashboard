@@ -66,28 +66,29 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <PasswordSignIn returnTo={returnTo} />
         </div>
 
-        <div className="mt-8 flex items-center gap-3 text-[12px] text-ink-400">
-          <div className="h-px flex-1 bg-ink-100" />
-          Ethara staff
-          <div className="h-px flex-1 bg-ink-100" />
-        </div>
+        {/* Staff sign in with email and password too; Google is offered only when configured. */}
+        {env.googleConfigured && (
+          <>
+            <div className="mt-8 flex items-center gap-3 text-[12px] text-ink-400">
+              <div className="h-px flex-1 bg-ink-100" />
+              Ethara staff
+              <div className="h-px flex-1 bg-ink-100" />
+            </div>
 
-        <div className="mt-5">
-          {env.googleConfigured ? (
-            env.gisButton ? (
-              <GoogleSignIn clientId={env.googleClientId} returnTo={returnTo} />
-            ) : (
-              <a
-                href={`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`}
-                className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-ink-200 bg-white text-sm font-medium text-ink-900 shadow-card transition-colors hover:bg-ink-50"
-              >
-                <GoogleMark /> Continue with Google
-              </a>
-            )
-          ) : (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-900">{ERRORS.not_configured}</div>
-          )}
-        </div>
+            <div className="mt-5">
+              {env.gisButton ? (
+                <GoogleSignIn clientId={env.googleClientId} returnTo={returnTo} />
+              ) : (
+                <a
+                  href={`/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`}
+                  className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-ink-200 bg-white text-sm font-medium text-ink-900 shadow-card transition-colors hover:bg-ink-50"
+                >
+                  <GoogleMark /> Continue with Google
+                </a>
+              )}
+            </div>
+          </>
+        )}
 
         {dev && (
           <div className="mt-8 border-t border-ink-100 pt-5">

@@ -22,11 +22,14 @@ Main code: `src/lib/server/ots-catalogue.ts`, `catalogue-view.ts`, `catalogue-fi
 - **Buyer role**: buyers can only see the catalogue. Staff roles are unchanged.
 - **Email and password**: buyers sign up and sign in with email and password. Passwords are stored only as scrypt hashes.
 - **Approval**: a sign-up from an email that is already on the Buyer Access list is approved at once. Any other sign-up waits on the Buyer Access page until staff approve it.
-- **Staff**: staff keep Google sign-in. The login page shows the buyer form first, with Google below it under "Ethara staff".
+- **Staff and admins**: they sign in with email and password too, but can't sign themselves up, so an admin account can never go to whoever claims its email first.
+  - Their password is set by someone with server access: `npm run auth:set-password -- <email>`. The account must first exist in User Management; a first admin listed in `BOOTSTRAP_ADMIN_EMAILS` is created by the command.
+  - Setting or resetting a password ends that person's open sessions and is recorded in the admin audit log.
+  - Google sign-in is optional for staff and only shown when Google keys are set.
 - **Rate limits**: sign-in is limited per IP and per email, and sign-up per IP.
 - **Dev login**: for running on localhost without Google keys. It works only when `NODE_ENV` is development and `DEV_LOGIN=1`, and only on localhost. The accounts come from `.env.local`.
 
-Main code: `src/lib/server/password-auth.ts`, `passwords.ts`, `password-route.ts`, `buyer-access.ts`, `dev-login.ts`, `src/app/api/auth/password/`, `src/components/auth/password-sign-in.tsx`.
+Main code: `src/lib/server/password-auth.ts`, `password-admin.ts`, `scripts/set-password.ts`, `passwords.ts`, `password-route.ts`, `buyer-access.ts`, `dev-login.ts`, `src/app/api/auth/password/`, `src/components/auth/password-sign-in.tsx`.
 
 ## 3. Admin pages (new)
 
@@ -68,6 +71,7 @@ Main code: `src/lib/server/s3.ts`, `byte-range.ts`, `sample-storage.ts`, `catalo
 | `npm run catalogue:sync` | Re-indexes every dataset. Use `CATALOGUE_SOURCE=s3` to index from S3. |
 | `npm run catalogue:index -- <slug> --s3 <folder>` | Indexes one dataset from an S3 folder. `--dir` and `--drive` index from a local folder or Drive instead. |
 | `npm run catalogue:import -- <manifest.json>` | Bulk-loads datasets and samples from a manifest. Safe to re-run. |
+| `npm run auth:set-password -- <email>` | Sets or resets a password. This is how staff and admins get one. |
 
 Both copy scripts only add or update files. They never delete anything in S3 and never change anything in Drive. Both can be stopped and re-run; finished files are skipped.
 
@@ -130,7 +134,7 @@ rclone config create gdrive drive scope=drive.readonly
 Production settings to fill in:
 
 - `TRUSTED_PROXY_HOPS`
-- Google OAuth keys
+- Google OAuth keys (optional; only for Google sign-in)
 - SMTP settings and `NOTIFY_EMAILS`
 - The S3 settings, with `SAMPLE_STORE=s3` and `CATALOGUE_SOURCE=s3`
 
@@ -140,7 +144,7 @@ Leave `DEV_LOGIN` empty.
 
 New tests:
 
-- **Password sign-in**: sign-up, approval, sign-in and rate limits.
+- **Password sign-in**: sign-up, approval, sign-in, rate limits, and staff passwords set by an operator.
 - **Catalogue**: the file index and buyer insights.
 - **Client IP parsing**.
 - **Office repair**.
@@ -154,5 +158,5 @@ Checks before this push:
 
 - Type check: clean.
 - Lint: clean.
-- Tests: all 75 pass.
+- Tests: all 80 pass.
 - gitleaks: no secrets found.

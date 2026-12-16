@@ -67,6 +67,16 @@ function SortTh({ label, k, sort, dir, onSort }: { label: string; k: string; sor
 
 const thRow = "border-b border-ink-200 bg-ink-50/70 text-left text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-500";
 
+
+/** How the person signed in, for the login events table. */
+function idpLabel(idp: string | null, subject: string | null): string {
+  if (!idp) return "—";
+  if (idp === "google") return `Google${subject ? ` · sub …${subject.slice(-6)}` : ""}`;
+  if (idp === "password") return "Email and password";
+  if (idp === "dev") return "Dev login";
+  return idp;
+}
+
 export function AuditClient({ canLogins, canExport, canAdmin, scope }: { canLogins: boolean; canExport: boolean; canAdmin: boolean; scope: "all" | "own" }) {
   const [tab, setTab] = useState<Tab>(canLogins ? "logins" : "actions");
   const [f, setF] = useState<Record<string, string>>({ sort: "occurred_at", dir: "desc", page: "1", pageSize: "25" });
@@ -286,7 +296,7 @@ export function AuditClient({ canLogins, canExport, canAdmin, scope }: { canLogi
                   {r.reason && <div className="mt-1 text-[11.5px] text-ink-500">{r.reason.replace(/_/g, " ")}</div>}
                 </td>
                 <td className="px-4 py-3 text-[12px] text-ink-500">
-                  <div>{r.idp ? `Google${r.idp_subject ? ` · sub …${r.idp_subject.slice(-6)}` : ""}` : "—"}</div>
+                  <div>{idpLabel(r.idp, r.idp_subject)}</div>
                   <div>
                     {browserOf(r.user_agent) ?? ""}
                     {r.ip ? ` · ${r.ip}` : ""}

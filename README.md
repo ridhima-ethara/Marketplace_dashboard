@@ -17,6 +17,7 @@ brew install ffmpeg             # needed to play MKV/AVI in the browser
 cp .env.example .env.local      # fill in the values (see Settings)
 createdb ethara_sourcing        # or run Postgres in Docker and set DATABASE_URL
 npm run db:migrate
+npm run auth:set-password -- you@ethara.ai   # first admin: list the email in BOOTSTRAP_ADMIN_EMAILS first
 npm run dev                     # http://localhost:3000
 ```
 
@@ -28,9 +29,10 @@ npm run dev                     # http://localhost:3000
   - A sign-up whose exact email is on the Buyer Access list gets in at once.
   - Every other sign-up waits on the Buyer Access page until staff approve it.
   - Sign-in and sign-up are rate limited per IP and per email.
-- **Staff and admins** cannot use password sign-in; it is for buyers only.
-  - Staff sign in with Google, which is optional: it only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
-  - Without Google, staff sign in through dev login locally.
+- **Staff and admins** sign in with email and password too, but can't sign themselves up: an admin account must never go to whoever claims its email first.
+  - Add the person in User Management. Then someone with access to the server sets their password with `npm run auth:set-password -- <email>`.
+  - The same command creates a first admin listed in `BOOTSTRAP_ADMIN_EMAILS`, and resets anyone's password. It ends that person's open sessions and is recorded in the admin audit log.
+  - Google sign-in is optional for staff: it only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
 - **Sessions:** opaque httpOnly cookies, with only the SHA-256 stored, plus an absolute and an idle expiry.
 
 ## File storage
@@ -73,6 +75,7 @@ rclone config create gdrive drive scope=drive.readonly
 | `npm run catalogue:sync` | Re-index every dataset (`CATALOGUE_SOURCE=s3` to index from S3) |
 | `npm run catalogue:index -- <slug> --s3 <folder>` | Index one dataset (`--dir` for a local folder) |
 | `npm run catalogue:import -- <manifest.json>` | Bulk-load datasets and samples from a manifest; safe to re-run |
+| `npm run auth:set-password -- <email>` | Set or reset a password (how staff and admins get one); asks for it twice, never shows it |
 | `npm run jobs:maintenance` | Close expired sessions, apply audit retention, trim the preview cache (schedule daily) |
 | `npm run db:backup` | `pg_dump` to `backups/` (schedule daily; ship off-host, encrypted) |
 | `npm test` | Unit and Postgres integration tests (set `TEST_DATABASE_URL`; uses a throwaway schema) |
@@ -88,7 +91,7 @@ All settings are in `.env.example`. The main ones:
 | `S3_BUCKET`, `S3_REGION`, `S3_PREFIX` | The bucket, its region and the dataset folder prefix (`catalogue`) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | S3 access; in production prefer an IAM role with read-only access |
 | `SAMPLE_STORE`, `CATALOGUE_SOURCE` | `s3` to serve and index from S3 |
-| `BOOTSTRAP_ADMIN_EMAILS`, `ALLOWED_EMAIL_DOMAINS` | First admins, and the staff email domain |
+| `BOOTSTRAP_ADMIN_EMAILS`, `ALLOWED_EMAIL_DOMAINS` | First admins (given a password with `auth:set-password`), and the staff email domain |
 | `SMTP_*`, `MAIL_FROM`, `NOTIFY_EMAILS` | Email for access requests and sign-up notices |
 | `TRUSTED_PROXY_HOPS` | Proxies in front of the app, for the real client IP (default 1) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: Google sign-in for staff |
