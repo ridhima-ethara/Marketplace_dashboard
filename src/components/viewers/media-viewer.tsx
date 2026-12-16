@@ -5,7 +5,8 @@ import { Music } from "lucide-react";
 import { ViewerError, type ViewerProps } from "./common";
 
 function fmtDuration(s: number | null) {
-  if (s === null || !Number.isFinite(s)) return "—";
+  if (s === null) return "…";
+  if (!Number.isFinite(s)) return "unknown";
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = Math.floor(s % 60);
@@ -22,8 +23,8 @@ export function MediaViewer({ src, file, kind, converting = false }: ViewerProps
   const onErr = () =>
     setError(
       converting
-        ? "This video couldn't be converted for browser playback. Download it to play locally."
-        : `The browser can't play this ${kind} (${file.mimeType}). Some codecs (for example HEVC in .mov, or AMR telephony audio) aren't supported in every browser. Download it to play locally.`,
+        ? "This video couldn't be converted for browser playback."
+        : `The browser can't play this ${kind} (${file.mimeType}). Some codecs (for example HEVC in .mov, or AMR telephony audio) aren't supported in every browser.`,
     );
 
   return (
@@ -42,9 +43,21 @@ export function MediaViewer({ src, file, kind, converting = false }: ViewerProps
             preload="metadata"
             playsInline
             className="max-h-full max-w-full rounded-md bg-black"
+            ref={(el) => {
+              // Metadata can arrive before React attaches the handler (cached files).
+              if (el && el.readyState >= 1 && !ready) {
+                setReady(true);
+                setInfo({ duration: el.duration, w: el.videoWidth, h: el.videoHeight });
+              }
+            }}
             onLoadedMetadata={(e) => {
               setReady(true);
               setInfo({ duration: e.currentTarget.duration, w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight });
+            }}
+            onDurationChange={(e) => {
+              // Read now: currentTarget is null by the time a state updater runs.
+              const duration = e.currentTarget.duration;
+              setInfo((i) => ({ ...i, duration }));
             }}
             onError={onErr}
             controlsList="nodownload"
@@ -61,7 +74,11 @@ export function MediaViewer({ src, file, kind, converting = false }: ViewerProps
               controls
               preload="metadata"
               className="w-full"
+              ref={(el) => {
+                if (el && el.readyState >= 1 && info.duration === null) setInfo({ duration: el.duration });
+              }}
               onLoadedMetadata={(e) => setInfo({ duration: e.currentTarget.duration })}
+              onDurationChange={(e) => setInfo({ duration: e.currentTarget.duration })}
               onError={onErr}
               controlsList="nodownload"
             />

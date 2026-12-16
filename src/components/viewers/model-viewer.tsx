@@ -63,7 +63,10 @@ async function buildObject(kind: string, name: string, buf: ArrayBuffer): Promis
     return obj;
   }
   if (kind === "gltf") {
-    const gltf = await new GLTFLoader().parseAsync(buf, "");
+    // A .gltf can point at other URLs; only inline data may load, never the network.
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier((url) => (url.startsWith("data:") || url.startsWith("blob:") ? url : "data:,"));
+    const gltf = await new GLTFLoader(manager).parseAsync(buf, "");
     return gltf.scene;
   }
   // STEP / IGES via OpenCascade (WASM)
@@ -97,10 +100,11 @@ export default function ModelViewer({ src, file, kind }: ViewerProps & { kind: "
   const { data, error, loading } = useFileBytes(tooBig ? "" : src);
   const mountRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
-  const api = useRef<{ reset: () => void; wire: (on: boolean) => void } | null>(null);
+  const api = useRef<{ reset: () => void; wire: (on: boolean) => void; zUp: (on: boolean) => void } | null>(null);
   const [stats, setStats] = useState<{ meshes: number; triangles: number; size: string } | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [wire, setWire] = useState(false);
+  const [zUp, setZUp] = useState(false);
 
   useEffect(() => {
     if (!data || !mountRef.current) return;
@@ -140,15 +144,26 @@ export default function ModelViewer({ src, file, kind }: ViewerProps & { kind: "
     (async () => {
       const obj = await buildObject(kind, file.name, data);
       if (disposed) return;
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      obj.position.sub(center);
-      scene.add(obj);
-      const radius = Math.max(size.x, size.y, size.z) || 1;
-      const grid = new THREE.GridHelper(radius * 2, 20, 0xc9cdd6, 0xe3e6ec);
-      grid.position.y = -size.y / 2;
+      // A holder lets "Z up" turn the model without touching its own transforms.
+      const holder = new THREE.Group();
+      holder.add(obj);
+      scene.add(holder);
+      const grid = new THREE.GridHelper(1, 20, 0xc9cdd6, 0xe3e6ec);
       scene.add(grid);
+      let radius = 1;
+      let size = new THREE.Vector3();
+      const place = (zUp: boolean) => {
+        holder.position.set(0, 0, 0);
+        holder.rotation.set(zUp ? -Math.PI / 2 : 0, 0, 0);
+        holder.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(holder);
+        size = box.getSize(new THREE.Vector3());
+        holder.position.copy(box.getCenter(new THREE.Vector3())).negate();
+        radius = Math.max(size.x, size.y, size.z) || 1;
+        grid.scale.setScalar(radius * 2);
+        grid.position.y = -size.y / 2;
+      };
+      place(false);
       const reset = () => {
         camera.position.set(radius * 1.2, radius * 0.9, radius * 1.6);
         camera.near = radius / 1000;
@@ -169,6 +184,10 @@ export default function ModelViewer({ src, file, kind }: ViewerProps & { kind: "
       });
       api.current = {
         reset,
+        zUp: (on) => {
+          place(on);
+          reset();
+        },
         wire: (on) =>
           obj.traverse((c) => {
             const m = c as THREE.Mesh;
@@ -196,7 +215,7 @@ export default function ModelViewer({ src, file, kind }: ViewerProps & { kind: "
     };
   }, [data, kind, file.name]);
 
-  if (tooBig) return <ViewerError message="This model is too large to render in the browser. Download it to open locally." />;
+  if (tooBig) return <ViewerError message="This model is too large to render in the browser." />;
   if (error || buildError) {
     const hint = kind === "gltf" && extOf(file.name) === "gltf" ? " A .gltf that references separate .bin/texture files can't be assembled from a single file; a .glb works." : "";
     return <ViewerError message={(error ?? buildError!) + hint} />;
@@ -216,6 +235,16 @@ export default function ModelViewer({ src, file, kind }: ViewerProps & { kind: "
           }}
         >
           <Grid3x3 className="h-4 w-4" />
+        </ToolButton>
+        <ToolButton
+          title="Z up (for models drawn with Z as the vertical axis)"
+          active={zUp}
+          onClick={() => {
+            setZUp((z) => !z);
+            api.current?.zUp(!zUp);
+          }}
+        >
+          <span className="px-0.5 text-[11.5px] font-semibold">Z↑</span>
         </ToolButton>
         <ToolButton title="Full screen" onClick={() => requestFullscreen(hostRef.current)}>
           <Maximize2 className="h-4 w-4" />

@@ -3,7 +3,7 @@
  * accepted, so the parameter can't be used as an open redirect or to land a
  * browser on a raw API response.
  */
-export function safeReturnTo(v: string | null | undefined, fallback = "/pipeline"): string {
+export function safeReturnTo(v: string | null | undefined, fallback = "/"): string {
   if (!v || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\") || v.startsWith("/api/")) return fallback;
   if (/[\u0000-\u001f]/.test(v)) return fallback;
   return v.slice(0, 2000);
@@ -17,9 +17,18 @@ export function signInHref(returnTo: string): string {
 /** Request header the proxy sets with the requested path + query, for building return URLs on the server. */
 export const PATH_HEADER = "x-ethara-path";
 
-/** Page sections that require a signed-in session; everything else in the dashboard is public. */
-export const PROTECTED_PAGE_PREFIXES = ["/audit", "/admin"] as const;
+/**
+ * Pages open without a session: "/" (which sends everyone to the catalogue),
+ * sign-in, and the catalogue itself. Signed-out visitors can browse the
+ * catalogue and open each dataset's first sample; the other samples, requests
+ * and every staff page need a session (enforced again on the server).
+ */
+export const PUBLIC_PAGES = ["/", "/login"] as const;
+
+export function isPublicCataloguePath(pathname: string): boolean {
+  return pathname === "/catalogue" || pathname.startsWith("/catalogue/");
+}
 
 export function isProtectedPage(pathname: string): boolean {
-  return PROTECTED_PAGE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return !(PUBLIC_PAGES as readonly string[]).includes(pathname) && !isPublicCataloguePath(pathname);
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { query, queryOne } from "./db";
+import { query, tx } from "./db";
 import { logger } from "./logger";
 import type { AuditAction } from "../shared/audit-actions";
 
@@ -29,34 +29,42 @@ export type AuditInput = {
   dedupeSeconds?: number;
 };
 
+const INSERT_EVENT = `INSERT INTO audit_events (user_id, user_email, action, lead_id, resource_type, resource_id, resource_name, result, metadata, session_id, ip)
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
+
 export async function recordAudit(actor: AuditActor | null, e: AuditInput): Promise<void> {
+  const values = [
+    actor?.userId ?? null,
+    actor?.email ?? null,
+    e.action,
+    e.leadId ?? null,
+    e.resourceType ?? null,
+    e.resourceId ?? null,
+    e.resourceName ?? null,
+    e.result,
+    scrub(e.metadata ?? {}),
+    actor?.sessionId ?? null,
+    actor?.ip ?? null,
+  ];
   try {
-    if (e.dedupeSeconds && actor) {
-      const recent = await queryOne(
+    if (!e.dedupeSeconds || !actor) {
+      await query(INSERT_EVENT, values);
+      return;
+    }
+    // Check and insert under one lock per (user, action, resource), so two
+    // requests arriving together (video range loads, a double-fired effect)
+    // still count once.
+    const dedupeSeconds = e.dedupeSeconds;
+    await tx(async (c) => {
+      await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`audit:${actor.userId}:${e.action}:${e.resourceId ?? ""}:${e.leadId ?? ""}`]);
+      const recent = await c.query(
         `SELECT 1 FROM audit_events WHERE user_id = $1 AND action = $2
            AND coalesce(resource_id,'') = coalesce($3,'') AND coalesce(lead_id,'') = coalesce($4,'')
            AND result = $5 AND occurred_at > now() - make_interval(secs => $6) LIMIT 1`,
-        [actor.userId, e.action, e.resourceId ?? null, e.leadId ?? null, e.result, e.dedupeSeconds],
+        [actor.userId, e.action, e.resourceId ?? null, e.leadId ?? null, e.result, dedupeSeconds],
       );
-      if (recent) return;
-    }
-    await query(
-      `INSERT INTO audit_events (user_id, user_email, action, lead_id, resource_type, resource_id, resource_name, result, metadata, session_id, ip)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        actor?.userId ?? null,
-        actor?.email ?? null,
-        e.action,
-        e.leadId ?? null,
-        e.resourceType ?? null,
-        e.resourceId ?? null,
-        e.resourceName ?? null,
-        e.result,
-        scrub(e.metadata ?? {}),
-        actor?.sessionId ?? null,
-        actor?.ip ?? null,
-      ],
-    );
+      if (!recent.rowCount) await c.query(INSERT_EVENT, values);
+    });
   } catch (err) {
     // Audit failures must be visible to operators but must not leak to users.
     logger.error("audit.write_failed", { action: e.action, error: String(err) });

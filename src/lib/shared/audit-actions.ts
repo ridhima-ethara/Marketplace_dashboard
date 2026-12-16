@@ -17,6 +17,16 @@ export const AUDIT_ACTIONS = {
   "user.permissions_changed": "User permissions changed",
   "integration.config_changed": "Integration configuration changed",
   "access.denied": "Access denied",
+  // OTS data catalogue (buyer activity)
+  "catalogue.viewed": "Catalogue viewed",
+  "catalogue.searched": "Catalogue searched",
+  "catalogue.coding_opened": "Coding datasets site opened",
+  "dataset.viewed": "Dataset opened",
+  "catalogue_sample.viewed": "Catalogue sample viewed",
+  "catalogue_sample.downloaded": "Catalogue sample downloaded",
+  "dataset.enquiry": "Dataset enquiry sent",
+  "buyer.access_requested": "Catalogue access requested",
+  "catalogue.changed": "Catalogue changed",
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
@@ -28,3 +38,7 @@ export function actionLabel(a: string): string {
 /** Actions a browser may report via the beacon endpoint (page-level views only). */
 export const BEACON_ACTIONS = ["dashboard.viewed", "company.opened"] as const;
 export type BeaconAction = (typeof BEACON_ACTIONS)[number];
+
+/** Actions the catalogue pages may report via the catalogue beacon (page-level views only). */
+export const CATALOGUE_BEACON_ACTIONS = ["catalogue.viewed", "catalogue.searched", "catalogue.coding_opened", "dataset.viewed"] as const;
+export type CatalogueBeaconAction = (typeof CATALOGUE_BEACON_ACTIONS)[number];

@@ -20,6 +20,9 @@ const IEND = Buffer.from("IEND");
 export const CAD_PREVIEW_EXT = new Set(["sldprt", "sldasm", "slddrw", "fcstd", "dwg", "skp", "max", "zip"]);
 
 /** Largest uncompressed 3ds Max scene we'll stream through to find its thumbnail. */
+/** Embedded preview images are small; anything inflating past this is refused. */
+const PREVIEW_INFLATE_MAX = 32 * 1024 * 1024;
+
 export const MAX_DIB_SCAN = 2 * 1024 * 1024 * 1024;
 
 /** Content type of a preview image by its magic bytes. */
@@ -154,7 +157,7 @@ function solidworksPngs(buf: Buffer): Buffer[] {
       const name = Buffer.from(buf.subarray(i + 26, start).map((c) => ((c << 4) | (c >> 4)) & 0xff)).toString("latin1");
       if (/preview|sheet|png/i.test(name)) {
         try {
-          const data = inflateRawSync(buf.subarray(start), { finishFlush: 2 });
+          const data = inflateRawSync(buf.subarray(start), { finishFlush: 2, maxOutputLength: PREVIEW_INFLATE_MAX });
           if (data.subarray(0, 8).equals(PNG)) out.push(data);
         } catch {
           // Not a compressed image section.
@@ -180,7 +183,8 @@ function fcstdThumbnail(buf: Buffer): Buffer[] {
     if (/thumbnail\.png$/i.test(name) && csize > 0) {
       const raw = buf.subarray(dataStart, dataStart + csize);
       try {
-        return [method === 8 ? inflateRawSync(raw) : method === 0 ? Buffer.from(raw) : unzipSync(raw)];
+        const opts = { maxOutputLength: PREVIEW_INFLATE_MAX };
+        return [method === 8 ? inflateRawSync(raw, opts) : method === 0 ? Buffer.from(raw) : unzipSync(raw, opts)];
       } catch {
         return [];
       }

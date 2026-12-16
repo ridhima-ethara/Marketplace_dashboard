@@ -197,11 +197,8 @@ describe("role-based access (backend)", () => {
     expect((await summarize(null, q(""))).total).toBe(7);
   });
 
-  it("public visitors get dashboard permissions only, never sample or admin ones", () => {
-    expect(PUBLIC_PERMISSIONS).toEqual(expect.arrayContaining(["dashboard.view", "analytics.view"]));
-    for (const p of ["samples.preview", "samples.download", "leads.view_all", "audit.view_all", "audit.view_own", "users.manage", "integrations.manage", "login_activity.view"] as const) {
-      expect(PUBLIC_PERMISSIONS).not.toContain(p);
-    }
+  it("signed-out visitors get no permissions at all", () => {
+    expect(PUBLIC_PERMISSIONS).toEqual([]);
   });
 
   it("sample access needs a signed-in user assigned to the company", async () => {

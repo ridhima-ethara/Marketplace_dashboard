@@ -20,9 +20,22 @@ export const TRANSCODE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
+/**
+ * Input options for every ffmpeg/ffprobe call. A file can claim to be a
+ * playlist (HLS, concat) that makes ffmpeg open URLs or other local files;
+ * these allow only the plain local file and real video containers.
+ */
+const SAFE_INPUT = [
+  "-protocol_whitelist", "file",
+  "-format_whitelist", "matroska,mov,avi,asf,flv,mpeg,mpegts,mpegvideo,h264,hevc,m4v",
+];
+
+/** Longest one ffmpeg step may run before it is killed. */
+const STEP_TIMEOUT_MS = 10 * 60_000;
+
 function run(cmd: string, args: string[], stdout?: (b: Buffer) => void): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], timeout: STEP_TIMEOUT_MS, killSignal: "SIGKILL" });
     let out = "";
     let err = "";
     p.stdout.on("data", (b: Buffer) => (stdout ? stdout(b) : (out += b.toString())));
@@ -35,7 +48,7 @@ function run(cmd: string, args: string[], stdout?: (b: Buffer) => void): Promise
 /** 1st and 99th percentile of non-zero samples in one 16-bit frame (0 = no depth reading). */
 async function depthWindow(src: string): Promise<[number, number]> {
   const chunks: Buffer[] = [];
-  await run(FFMPEG, ["-v", "error", "-ss", "1", "-i", src, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray16le", "-"], (b) => chunks.push(b));
+  await run(FFMPEG, ["-v", "error", ...SAFE_INPUT, "-ss", "1", "-i", src, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray16le", "-"], (b) => chunks.push(b));
   const buf = Buffer.concat(chunks);
   const vals: number[] = [];
   for (let i = 0; i + 1 < buf.length; i += 2) {
@@ -56,7 +69,7 @@ export async function transcodeToMp4(body: ReadableStream<Uint8Array>): Promise<
     const out = join(dir, "out.mp4");
     const poster = join(dir, "poster.jpg");
     await pipeline(Readable.fromWeb(body as never), createWriteStream(src));
-    const probe = await run(FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "csv=p=0", src]);
+    const probe = await run(FFPROBE, ["-v", "error", ...SAFE_INPUT, "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "csv=p=0", src]);
     const pix = probe.trim();
     const depth = /^gray1[0-6]/.test(pix);
     const filters: string[] = [];
@@ -69,10 +82,10 @@ export async function transcodeToMp4(body: ReadableStream<Uint8Array>): Promise<
       filters.push("format=gray16le", `geq=lum='if(p(X\\,Y)\\,clip((${hi}-p(X\\,Y))*65535/${hi - lo}\\,4096\\,65535)\\,0)'`, "format=gray");
     }
     filters.push("scale=trunc(iw/2)*2:trunc(ih/2)*2", "format=yuv420p");
-    await run(FFMPEG, ["-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters.join(","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-movflags", "+faststart", out]);
+    await run(FFMPEG, ["-v", "error", ...SAFE_INPUT, "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters.join(","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-movflags", "+faststart", out]);
     let posterBuf: Buffer | null = null;
     try {
-      await run(FFMPEG, ["-v", "error", "-y", "-ss", "2", "-i", out, "-frames:v", "1", "-vf", "scale=480:-2", poster]);
+      await run(FFMPEG, ["-v", "error", ...SAFE_INPUT, "-y", "-ss", "2", "-i", out, "-frames:v", "1", "-vf", "scale=480:-2", poster]);
       posterBuf = await readFile(poster);
     } catch {
       // A poster is optional.

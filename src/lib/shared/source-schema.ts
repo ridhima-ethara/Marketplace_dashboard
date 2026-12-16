@@ -58,10 +58,12 @@ export function plainUrlIn(label: string): string | null {
 
 /** Display title for a reference line: the text without any pasted URL ("CT - https://…" → "CT"). */
 export function referenceTitle(label: string): string {
-  const t = label
-    .replace(/\s*[-–—:|]?\s*https?:\/\/\S+/g, "")
-    .replace(/[\s\-–—:|]+$/, "")
-    .trim();
+  // Cut the URLs, then trim separators with plain string checks (no backtracking-prone pattern).
+  let t = label.replace(/https?:\/\/\S+/g, " ");
+  const SEP = " \t\n\r-–—:|";
+  let end = t.length;
+  while (end > 0 && SEP.includes(t[end - 1])) end--;
+  t = t.slice(0, end).trim();
   return t || label;
 }
 

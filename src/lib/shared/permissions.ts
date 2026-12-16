@@ -12,25 +12,35 @@ export const PERMISSIONS = {
   "login_activity.view": "View login activity",
   "users.manage": "Manage users, roles and access",
   "integrations.manage": "Manage integrations and system configuration",
+  "catalog.view": "View the OTS data catalogue and its samples",
+  "catalog.manage": "Manage catalogue datasets, samples and buyer access",
+  "catalog.insights": "View buyer interest (who viewed which datasets and samples)",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
 export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
-export const ROLES = ["admin", "leadership", "team_member"] as const;
+export const ROLES = ["admin", "leadership", "team_member", "buyer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin",
   leadership: "User",
   team_member: "User",
+  buyer: "Buyer",
 };
 
 /** Roles an admin can assign: Admin → Admin Console, User → User Console. */
 export const ASSIGNABLE_ROLES = ["admin", "team_member"] as const satisfies readonly Role[];
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-export const CONSOLE_LABEL = (role: Role) => (role === "admin" ? "Admin Console" : "User Console");
+export const CONSOLE_LABEL = (role: Role) => (role === "admin" ? "Admin Console" : role === "buyer" ? "Buyer" : "User Console");
+
+/**
+ * External buyers only ever get the catalogue, whatever role_permissions or
+ * per-user overrides say, so a misconfiguration can never expose the pipeline.
+ */
+export const BUYER_PERMISSIONS: Permission[] = ["catalog.view"];
 
 /**
  * The two initial admins. Always Admin, always active, and they always keep the
@@ -52,6 +62,7 @@ export const ADMIN_MODULE_PERMISSIONS: Permission[] = [
   "export.user_activity",
   "users.manage",
   "integrations.manage",
+  "catalog.manage",
 ];
 
 /** Module-level permissions as shown in the Admin Console, grouped by dashboard section. */
@@ -71,6 +82,13 @@ export const MODULES: { key: string; label: string; description: string; permiss
     adminModule: true,
   },
   { key: "users", label: "User Management", description: "Add users, assign roles, grant or revoke modules", permissions: ["users.manage"], adminModule: true },
+  {
+    key: "catalogue",
+    label: "OTS Data Catalogue",
+    description: "Browse the buyer catalogue and see buyer interest",
+    permissions: ["catalog.view", "catalog.insights"],
+  },
+  { key: "catalogue_admin", label: "Catalogue & Buyer Access", description: "Publish datasets, upload samples, manage who can sign in as a buyer", permissions: ["catalog.manage"], adminModule: true },
   { key: "integrations", label: "Integrations & Settings", description: "Google Sheet sync, Drive links and configuration", permissions: ["integrations.manage"], adminModule: true },
 ];
 
@@ -89,6 +107,14 @@ export function effectivePermissions(
   email?: string | null,
 ): Set<Permission> {
   const out = new Set<Permission>();
+  if (role === "buyer") {
+    const defaults = new Set(rolePermissions);
+    for (const p of BUYER_PERMISSIONS) {
+      const o = overrides[p];
+      if (o === true || (o !== false && defaults.has(p))) out.add(p);
+    }
+    return out;
+  }
   for (const p of rolePermissions) {
     if (!(ALL_PERMISSIONS as string[]).includes(p)) continue;
     if (role !== "admin" && ADMIN_MODULE_PERMISSIONS.includes(p)) continue;
@@ -107,9 +133,14 @@ export function effectivePermissions(
 export const ADMIN_LOCKED: Permission[] = ["users.manage", "integrations.manage", "audit.view_all"];
 
 /**
- * What anyone can do on the public dashboard without signing in: view the
- * pipeline, company details, QC grades, analytics and volumes, and export
- * that same data. Opening, previewing or downloading Drive samples always
- * needs a signed-in session.
+ * What anyone can do without signing in: nothing. The app's link is shared
+ * with external buyers, and the sourcing pipeline (seller names, stages,
+ * remarks, risks) is internal, so every page needs a session. Buyers see only
+ * the OTS catalogue (BUYER_PERMISSIONS).
  */
-export const PUBLIC_PERMISSIONS: Permission[] = ["dashboard.view", "qc.view_reports", "analytics.view", "export.pipeline"];
+export const PUBLIC_PERMISSIONS: Permission[] = [];
+
+/** Ethara staff (any internal role), as opposed to external buyers. */
+export function isStaffRole(role: Role): boolean {
+  return role !== "buyer";
+}

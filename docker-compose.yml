@@ -1,0 +1,51 @@
+# Single-host deployment: app + PostgreSQL, with persistent volumes for the
+# database and the catalogue sample files. Put a TLS proxy (Caddy, nginx, a
+# cloud load balancer) in front and set APP_URL to the public https:// URL.
+#
+#   cp .env.example .env.production   # fill it in
+#   docker compose --env-file .env.production up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ethara_sourcing
+      POSTGRES_USER: ethara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ethara -d ethara_sourcing"]
+      interval: 5s
+      retries: 20
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    # No ports: only the app reaches the database, over the compose network.
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgres://ethara:${POSTGRES_PASSWORD}@db:5432/ethara_sourcing
+    # Loopback only: the TLS proxy on this host is the way in.
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - samples:/app/storage
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=256m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 4g
+    cpus: 2
+
+volumes:
+  pgdata:
+  samples:

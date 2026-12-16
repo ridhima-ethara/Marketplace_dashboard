@@ -10,10 +10,10 @@ export default function NotFound() {
       </div>
       <h1 className="text-xl font-semibold text-ink-950">Not found</h1>
       <p className="mt-2 max-w-md text-sm text-ink-500">
-        This record doesn&apos;t exist in the active pipeline, or it isn&apos;t assigned to you.
+        This page doesn&apos;t exist, or it isn&apos;t available to you.
       </p>
-      <Link href="/pipeline" className={buttonClass("primary", "md", "mt-6")}>
-        Go to pipeline
+      <Link href="/catalogue" className={buttonClass("primary", "md", "mt-6")}>
+        Back to catalogue
       </Link>
     </div>
   );

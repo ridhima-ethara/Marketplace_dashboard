@@ -1,5 +1,5 @@
 import "server-only";
-import { createInflateRaw, inflateRawSync } from "node:zlib";
+import { constants as zlibConstants, createInflateRaw, inflateRawSync } from "node:zlib";
 import { Readable } from "node:stream";
 import { cadPreviews, DibScanner, firstPng, MAX_DIB_SCAN } from "./cad-preview";
 
@@ -85,20 +85,49 @@ function extOf(name: string) {
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
 const SMALL_CAD = new Set(["sldprt", "sldasm", "slddrw", "dwg", "fcstd"]);
 
+/** Largest entry inflated into memory in one go (zip bombs claim small sizes and inflate huge). */
+const WHOLE_MAX = 64 * 1024 * 1024;
+
+/** Inflates until `want` bytes are out, then stops, however much the data would expand. */
+function inflateHead(raw: Buffer, want: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const inf = createInflateRaw({ finishFlush: zlibConstants.Z_SYNC_FLUSH });
+    const chunks: Buffer[] = [];
+    let got = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      inf.destroy();
+      resolve(Buffer.concat(chunks));
+    };
+    inf.on("data", (c: Buffer) => {
+      chunks.push(c);
+      got += c.length;
+      if (got >= want) finish();
+    });
+    inf.on("end", finish);
+    inf.on("error", (err) => (got > 0 ? finish() : done || reject(err)));
+    inf.end(raw);
+  });
+}
+
 /** Inflates the first `want` bytes of an entry (only enough compressed data is fetched). */
 async function entryHead(e: ZipEntry, read: RangeRead, want: number): Promise<Buffer> {
   const start = await dataStart(e, read);
   if (e.method === 0) return read(start, start + Math.min(want, e.csize) - 1);
   if (e.method !== 8) throw new Error("Unsupported compression");
   const take = Math.min(e.csize, Math.max(want * 2, 1 << 20));
-  const raw = await read(start, start + take - 1);
-  return inflateRawSync(raw, { finishFlush: 2 /* Z_SYNC_FLUSH: allow truncated input */ });
+  return inflateHead(await read(start, start + take - 1), want);
 }
 
-async function entryWhole(e: ZipEntry, read: RangeRead): Promise<Buffer> {
+/** A whole entry, refused if it claims or turns out to be over `max` bytes. */
+async function entryWhole(e: ZipEntry, read: RangeRead, max = WHOLE_MAX): Promise<Buffer> {
+  if (e.usize > max || (e.method === 0 && e.csize > max)) throw new Error("Entry too large to preview");
   const start = await dataStart(e, read);
   const raw = await read(start, start + e.csize - 1);
-  return e.method === 0 ? raw : inflateRawSync(raw);
+  // Never trust the declared size: stop at the cap whatever the data says.
+  return e.method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: Math.min(max, Math.max(e.usize, 1)) });
 }
 
 /** Streams an entry through inflate and keeps the best embedded DIB (3ds Max thumbnail). */
@@ -108,7 +137,16 @@ async function entryDibScan(e: ZipEntry, read: RangeRead, stream: RangeStream): 
   const src = Readable.fromWeb(body as never);
   const scanner = new DibScanner();
   const it = e.method === 0 ? src : src.pipe(createInflateRaw());
-  for await (const chunk of it) scanner.push(chunk as Buffer);
+  let seen = 0;
+  for await (const chunk of it) {
+    seen += (chunk as Buffer).length;
+    // The declared size was checked; this stops data that inflates past it.
+    if (seen > MAX_DIB_SCAN) {
+      src.destroy();
+      break;
+    }
+    scanner.push(chunk as Buffer);
+  }
   return scanner.best();
 }
 
@@ -122,8 +160,8 @@ export async function archivePreviews(size: number, read: RangeRead, stream: Ran
     if (previews.length >= limit) break;
     const ext = extOf(e.name);
     try {
-      if (IMAGE_EXT.has(ext) && e.csize <= 25 * 1024 * 1024) {
-        previews.push({ name: e.name, png: await entryWhole(e, read) });
+      if (IMAGE_EXT.has(ext)) {
+        previews.push({ name: e.name, png: await entryWhole(e, read, 25 * 1024 * 1024) });
       } else if (ext === "skp") {
         const png = firstPng(await entryHead(e, read, 2 * 1024 * 1024));
         if (png) previews.push({ name: e.name, png });

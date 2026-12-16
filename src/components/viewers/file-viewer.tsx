@@ -53,9 +53,24 @@ export function Unsupported({ file, downloadHref }: { file: ViewerFile; download
   );
 }
 
-export function ViewerBody({ leadId, file, canDownload }: { leadId: string; file: ViewerFile; canDownload: boolean }) {
+/** Where a viewer fetches a file's bytes; defaults to the Drive content proxy for a company's sample. */
+export type ContentHref = (mode: "preview" | "download" | "video") => string;
+
+export function ViewerBody({
+  leadId,
+  file,
+  canDownload,
+  hrefFor,
+}: {
+  leadId?: string;
+  file: ViewerFile;
+  canDownload: boolean;
+  /** Serve from somewhere other than the Drive proxy (e.g. catalogue samples in Ethara's own storage). */
+  hrefFor?: ContentHref;
+}) {
   const kind: PreviewKind = previewKind(file.name, file.mimeType);
-  const src = contentUrl(leadId, file.id);
+  const href: ContentHref = hrefFor ?? ((mode) => contentUrl(leadId ?? "", file.id, mode));
+  const src = href("preview");
   const props = { file, src };
   switch (kind) {
     case "image":
@@ -81,7 +96,7 @@ export function ViewerBody({ leadId, file, canDownload }: { leadId: string; file
       return <MediaViewer {...props} kind={kind} />;
     case "video":
       // Formats like MKV/FFV1 depth video are converted to MP4 on the server.
-      if (needsTranscode(file.name)) return <MediaViewer {...props} src={contentUrl(leadId, file.id, "video")} kind="video" converting />;
+      if (needsTranscode(file.name)) return <MediaViewer {...props} src={href("video")} kind="video" converting />;
       return <MediaViewer {...props} kind={kind} />;
     case "stl":
     case "obj":
@@ -99,11 +114,11 @@ export function ViewerBody({ leadId, file, canDownload }: { leadId: string; file
       return (
         <CadPreviewViewer
           {...props}
-          fallback={<Unsupported file={file} downloadHref={canDownload ? contentUrl(leadId, file.id, "download") : null} />}
+          fallback={<Unsupported file={file} downloadHref={canDownload ? href("download") : null} />}
         />
       );
     default:
-      return <Unsupported file={file} downloadHref={canDownload ? contentUrl(leadId, file.id, "download") : null} />;
+      return <Unsupported file={file} downloadHref={canDownload ? href("download") : null} />;
   }
 }
 

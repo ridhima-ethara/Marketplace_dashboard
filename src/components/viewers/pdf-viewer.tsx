@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, Search, ZoomIn, ZoomOut, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Maximize2, Search, ZoomIn, ZoomOut, X } from "lucide-react";
 type PDFDocumentProxy = Awaited<ReturnType<typeof import("pdfjs-dist").getDocument>["promise"]>;
 import { Toolbar, ToolButton, ViewerError, ViewerLoading, requestFullscreen, type ViewerProps } from "./common";
 
@@ -18,6 +18,7 @@ export default function PdfViewer({ src }: ViewerProps) {
   const [searching, setSearching] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const textCache = useRef<Map<number, string>>(new Map());
 
   useEffect(() => {
@@ -67,6 +68,21 @@ export default function PdfViewer({ src }: ViewerProps) {
     };
   }, [doc, page, scale]);
 
+  // Open at the width of the panel so wide drawings are not cropped.
+  const fitWidth = useCallback(async () => {
+    if (!doc || !scrollRef.current) return;
+    const p = await doc.getPage(page);
+    const natural = p.getViewport({ scale: 1 }).width;
+    const avail = scrollRef.current.clientWidth - 32;
+    if (natural > 0 && avail > 0) setScale(Math.min(3, Math.max(0.4, +(avail / natural).toFixed(2))));
+  }, [doc, page]);
+
+  useEffect(() => {
+    // Only on open: later page turns keep the zoom the viewer chose.
+    if (doc) fitWidth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
+
   const go = useCallback((p: number) => doc && setPage(Math.min(doc.numPages, Math.max(1, p))), [doc]);
 
   useEffect(() => {
@@ -84,18 +100,23 @@ export default function PdfViewer({ src }: ViewerProps) {
     setSearching(true);
     const q = query.trim().toLowerCase();
     const out: Hit[] = [];
-    for (let i = 1; i <= doc.numPages; i++) {
-      let text = textCache.current.get(i);
-      if (text === undefined) {
-        const tc = await (await doc.getPage(i)).getTextContent();
-        text = tc.items.map((it) => ("str" in it ? it.str : "")).join(" ");
-        textCache.current.set(i, text);
+    try {
+      for (let i = 1; i <= doc.numPages; i++) {
+        let text = textCache.current.get(i);
+        if (text === undefined) {
+          const tc = await (await doc.getPage(i)).getTextContent();
+          text = tc.items.map((it) => ("str" in it ? it.str : "")).join(" ");
+          textCache.current.set(i, text);
+        }
+        const idx = text.toLowerCase().indexOf(q);
+        if (idx !== -1) out.push({ page: i, snippet: text.slice(Math.max(0, idx - 40), idx + q.length + 60) });
       }
-      const idx = text.toLowerCase().indexOf(q);
-      if (idx !== -1) out.push({ page: i, snippet: text.slice(Math.max(0, idx - 40), idx + q.length + 60) });
+    } catch {
+      // A page that can't be read just ends the search with what was found.
+    } finally {
+      setSearching(false);
     }
     setHits(out);
-    setSearching(false);
     if (out[0]) go(out[0].page);
   }
 
@@ -133,6 +154,9 @@ export default function PdfViewer({ src }: ViewerProps) {
         <span className="tnum w-12 text-center text-ink-600">{Math.round(scale * 100)}%</span>
         <ToolButton title="Zoom in" onClick={() => setScale((s) => Math.min(4, +(s + 0.2).toFixed(2)))}>
           <ZoomIn className="h-4 w-4" />
+        </ToolButton>
+        <ToolButton title="Fit to width" onClick={() => fitWidth()}>
+          <ArrowLeftRight className="h-4 w-4" />
         </ToolButton>
         <ToolButton title="Full screen" onClick={() => requestFullscreen(hostRef.current)}>
           <Maximize2 className="h-4 w-4" />
@@ -185,7 +209,7 @@ export default function PdfViewer({ src }: ViewerProps) {
           )}
         </div>
       )}
-      <div className="flex-1 overflow-auto p-4">
+      <div ref={scrollRef} className="flex-1 overflow-auto p-4">
         <canvas ref={canvasRef} className="mx-auto block bg-white shadow-pop" />
       </div>
     </div>

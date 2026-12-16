@@ -85,7 +85,7 @@ async function adminCount(exceptId?: string) {
 
 export async function addApprovedUser(actor: AuditActor, email: string, role: Role) {
   const e = email.trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, "Enter a valid email address");
+  if (e.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, "Enter a valid email address");
   if (!(ASSIGNABLE_ROLES as readonly string[]).includes(role)) throw new HttpError(400, "Choose Admin or User");
   const existing = await queryOne(`SELECT 1 FROM users WHERE email = $1`, [e]);
   if (existing) throw new HttpError(409, "That account already exists");

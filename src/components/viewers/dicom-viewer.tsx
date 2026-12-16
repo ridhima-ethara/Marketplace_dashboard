@@ -257,7 +257,7 @@ export default function DicomViewer({ src, file }: ViewerProps) {
     ctx.putImageData(img, 0, 0);
   }, [parsed, current, win, autoWin]);
 
-  if (tooBig) return <ViewerError message="This DICOM file is too large to render in the browser. Download it to open in a DICOM workstation." />;
+  if (tooBig) return <ViewerError message="This DICOM file is too large to render in the browser." />;
   if (error || parseError) return <ViewerError message={error ?? parseError!} />;
   if (loading || !parsed) return <ViewerLoading label="Parsing DICOM…" />;
 

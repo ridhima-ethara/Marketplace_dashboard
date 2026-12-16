@@ -9,15 +9,17 @@ import { safeReturnTo } from "@/lib/shared/auth-links";
 
 /**
  * "Continue with Google" via Google's OAuth 2.0 / OpenID Connect redirect
- * (authorisation code + PKCE + nonce). Sign-in and read-only Drive access are
- * granted in one step; the callback verifies Google's ID token on the server.
- * Works with the registered redirect URI alone, so it doesn't depend on the
- * JavaScript-origin setting the Google Identity Services button needs.
+ * (authorisation code + PKCE + nonce). Asks for identity only (openid, email,
+ * profile), so external buyers see a plain sign-in screen; staff are sent on
+ * to the separate read-only Drive authorisation afterwards if they need it.
+ * The callback verifies Google's ID token on the server. Works with the
+ * registered redirect URI alone, so it doesn't depend on the JavaScript-origin
+ * setting the Google Identity Services button needs.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const returnTo = safeReturnTo(url.searchParams.get("returnTo"));
-  if (await getCurrentUser()) return NextResponse.redirect(new URL(`/api/auth/drive?returnTo=${encodeURIComponent(returnTo)}`, env.appUrl));
+  if (await getCurrentUser()) return NextResponse.redirect(new URL(returnTo, env.appUrl));
   if (!env.googleConfigured) return NextResponse.redirect(new URL(`/login?error=not_configured&returnTo=${encodeURIComponent(returnTo)}`, env.appUrl));
   const { ip } = await clientInfo();
   if (!rateLimit(`login:${ip ?? "unknown"}`, 30, 300))
@@ -34,5 +36,5 @@ export async function GET(req: Request) {
     path: "/api/auth",
     maxAge: 600,
   });
-  return NextResponse.redirect(buildAuthUrl({ state, nonce, codeVerifier, forceConsent: true, selectAccount: true }));
+  return NextResponse.redirect(buildAuthUrl({ state, nonce, codeVerifier, forceConsent: false, selectAccount: true, purpose: "signin" }));
 }

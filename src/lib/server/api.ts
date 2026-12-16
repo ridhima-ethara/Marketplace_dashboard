@@ -5,6 +5,7 @@ import { getCurrentUser, actorOf, type CurrentUser } from "./session";
 import { recordAudit } from "./audit";
 import { logger } from "./logger";
 import { rateLimit } from "./rate-limit";
+import { clientIpFrom } from "./client-ip";
 import { DriveError } from "./google/drive";
 import { GoogleReauthRequired } from "./google/oauth";
 import { PUBLIC_PERMISSIONS, type Permission } from "../shared/permissions";
@@ -28,7 +29,10 @@ export function pageForApiPath(pathname: string): string {
   if (file) return `/companies/${file[1]}?file=${file[2]}`;
   const company = pathname.match(/^\/api\/companies\/([^/]+)\//);
   if (company) return `/companies/${company[1]}?item=first`;
-  return "/pipeline";
+  const sample = pathname.match(/^\/api\/catalogue\/samples\//);
+  if (sample) return "/catalogue";
+  if (/^\/api\/catalogue\/files\//.test(pathname)) return "/catalogue";
+  return "/";
 }
 
 /**
@@ -110,7 +114,7 @@ export function withViewer<C>(
         return jsonError(403, "You do not have permission for this action", "forbidden");
       }
       if (opts.rate) {
-        const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+        const ip = clientIpFrom(req.headers) ?? "unknown";
         const ok = rateLimit(`${opts.rate.bucket}:${user ? user.id : `ip:${ip}`}`, opts.rate.limit, opts.rate.windowSeconds);
         if (!ok) return jsonError(429, "Too many requests, slow down", "rate_limited");
       }
@@ -126,6 +130,7 @@ function handleError(req: Request, err: unknown): Response {
   if (err instanceof DriveError) return jsonError(err.status, err.message, `drive_${err.reason}`);
   if (err instanceof GoogleReauthRequired) return jsonError(401, "Reconnect Google Drive to load samples", "google_reauth_required");
   if (err instanceof ZodError) return jsonError(400, "Invalid request", "bad_request");
+  if (err instanceof SyntaxError) return jsonError(400, "Invalid JSON", "bad_request");
   logger.error("api.unhandled", { path: new URL(req.url).pathname, error: String(err), stack: (err as Error)?.stack });
   return jsonError(500, "Something went wrong. The error has been logged.", "internal");
 }

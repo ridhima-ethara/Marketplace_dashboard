@@ -132,6 +132,18 @@ describe("archive previews", () => {
     expect(r.previews[1].png.readUInt32BE(16)).toBe(320);
   });
 
+  it("refuses entries that inflate past their declared size (zip bomb)", async () => {
+    const z = zip({ "bomb.png": Buffer.alloc(80 * 1024 * 1024), "big.skp": Buffer.alloc(80 * 1024 * 1024) });
+    // Make the central directory lie: both entries claim to be 100 bytes.
+    const cdAt = z.all.readUInt32LE(z.all.length - 22 + 16);
+    z.all.writeUInt32LE(100, cdAt + 24);
+    z.all.writeUInt32LE(100, cdAt + 46 + "bomb.png".length + 24);
+    const before = process.memoryUsage().arrayBuffers;
+    const r = await archivePreviews(z.all.length, z.read, z.stream);
+    expect(r.previews).toEqual([]);
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(40 * 1024 * 1024);
+  });
+
   it("rejects non-zip data", async () => {
     const buf = Buffer.alloc(100);
     await expect(zipEntries(buf.length, async (s, e) => buf.subarray(s, e + 1))).rejects.toThrow(/zip/);

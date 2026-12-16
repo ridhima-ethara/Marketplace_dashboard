@@ -33,7 +33,7 @@ type FolderResponse = { folder: { id: string; name: string }; crumbs: Crumb[]; i
 
 const THUMB_KINDS = new Set<PreviewKind>(["image", "tiff", "video", "pdf", "docx", "pptx", "spreadsheet", "cad", "archive"]);
 
-function KindIcon({ kind, className }: { kind: PreviewKind; className?: string }) {
+export function KindIcon({ kind, className }: { kind: PreviewKind; className?: string }) {
   if (kind === "folder") return <Folder className={className} />;
   if (kind === "audio") return <FileAudio className={className} />;
   if (kind === "video") return <FileVideo className={className} />;

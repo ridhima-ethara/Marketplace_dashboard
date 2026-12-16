@@ -24,8 +24,12 @@ import {
   ScrollText,
   Search,
   Settings2,
+  PackageOpen,
   ScanLine,
   ShieldCheck,
+  Store,
+  TrendingUp,
+  UserCheck,
   Users,
   Workflow,
   X,
@@ -34,9 +38,12 @@ import { cn } from "@/components/ui/primitives";
 import { signInHref } from "@/lib/shared/auth-links";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import type { NavItem } from "./nav";
+import { CategoryIcon } from "@/components/catalogue/category-icon";
+import { CODING_MARKETPLACE, datasetHref, type SidebarDataset } from "@/lib/shared/catalogue";
+import { CodingInfo } from "@/components/catalogue/coding-info";
 import type { CatalogGroup } from "@/lib/server/catalog";
 
-const ICONS = { LayoutDashboard, Workflow, Building2, FolderTree, ShieldCheck, ChartColumn, ScrollText, Users, Settings2 };
+const ICONS = { LayoutDashboard, Workflow, Building2, FolderTree, ShieldCheck, ChartColumn, ScrollText, Users, Settings2, Store, TrendingUp, PackageOpen, UserCheck, Code2 };
 
 /** A recognisable icon per domain; anything unknown gets a neutral one. */
 export function domainIcon(domain: string) {
@@ -51,7 +58,7 @@ export function domainIcon(domain: string) {
   return Activity;
 }
 
-export type ShellUser = { email: string; name: string | null; pictureUrl: string | null; roleLabel: string };
+export type ShellUser = { email: string; name: string | null; pictureUrl: string | null; roleLabel: string; isStaff: boolean };
 
 // ---- Jump to ------------------------------------------------------------------
 
@@ -150,30 +157,53 @@ function JumpTo({ targets, onNavigate }: { targets: JumpTarget[]; onNavigate?: (
 function Sidebar({
   items,
   catalog,
+  datasets,
   signedIn,
   onNavigate,
 }: {
   items: NavItem[];
   catalog: CatalogGroup[];
+  datasets: SidebarDataset[];
   signedIn: boolean;
   onNavigate?: () => void;
 }) {
   const path = usePathname();
-  const pipeline = items.find((i) => i.href === "/pipeline");
-  const explore = items.filter((i) => !i.adminOnly && i.href !== "/pipeline");
+  const home = "/catalogue";
+  const ots = items.filter((i) => i.section === "ots");
+  const catalogueHome = ots.find((i) => i.href === "/catalogue");
+  const otsRest = ots.filter((i) => i !== catalogueHome);
+  const explore = items.filter((i) => !i.adminOnly && !i.section);
   const admin = items.filter((i) => i.adminOnly);
 
   const targets = useMemo<JumpTarget[]>(
     () => [
       ...catalog.flatMap((g) => g.companies.map((c) => ({ href: `/companies/${c.id}`, label: c.company, hint: `${g.domain} · ${c.id}` }))),
-      ...items.map((i) => ({ href: i.href, label: i.label, hint: "Page" })),
+      ...datasets.map((d) => ({ href: datasetHref(d.slug), label: d.title, hint: `Dataset · ${d.category}` })),
+      ...items.filter((i) => !i.external).map((i) => ({ href: i.href, label: i.label, hint: "Page" })),
     ],
-    [catalog, items],
+    [catalog, datasets, items],
   );
 
   const navLink = (i: NavItem) => {
     const Icon = ICONS[i.icon as keyof typeof ICONS];
-    const active = path === i.href || path.startsWith(`${i.href}/`);
+    if (i.external)
+      return (
+        <div key={i.href} className="flex items-center gap-1 rounded-lg pr-1 hover:bg-ink-100/70">
+          <a
+            href={i.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onNavigate}
+            className="group flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-[13.5px] text-ink-600 transition-colors hover:text-ink-950"
+          >
+            <Icon className="h-4 w-4 shrink-0 text-ink-400 group-hover:text-ink-600" />
+            <span className="truncate">{i.label}</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-label="Opens in a new tab" />
+          </a>
+          {i.href === CODING_MARKETPLACE.url && <CodingInfo />}
+        </div>
+      );
+    const active = path === i.href || (!i.exact && path.startsWith(`${i.href}/`));
     return (
       <Link
         key={i.href}
@@ -196,7 +226,7 @@ function Sidebar({
   return (
     <div className="flex h-full flex-col border-r border-ink-200 bg-white">
       <div className="px-5 pb-4 pt-5">
-        <Link href="/pipeline" onClick={onNavigate} aria-label="Ethara.AI home" className="inline-block">
+        <Link href={home} onClick={onNavigate} aria-label="Ethara.AI home" className="inline-block">
           <Image src="/brand/ethara-logo-dark.png" alt="Ethara.AI" width={1200} height={384} className="h-8 w-auto dark:hidden" priority />
           <Image src="/brand/ethara-logo-light.png" alt="Ethara.AI" width={883} height={282} className="hidden h-8 w-auto dark:block" priority />
         </Link>
@@ -206,41 +236,40 @@ function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
-        {pipeline && <div className="pb-1">{navLink(pipeline)}</div>}
-
-        {catalog.map((g) => {
-          const Icon = domainIcon(g.domain);
-          return (
-            <div key={g.domain} className="pt-3">
-              <div className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-400">{g.domain}</div>
-              {g.companies.map((c) => {
-                const active = path === `/companies/${c.id}`;
-                return (
-                  <Link
-                    key={c.id}
-                    href={`/companies/${c.id}`}
-                    onClick={onNavigate}
-                    aria-current={active ? "page" : undefined}
-                    title={c.company}
-                    className={cn(
-                      "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors",
-                      active ? "bg-ink-100 font-semibold text-ink-950" : "text-ink-600 hover:bg-ink-100/70 hover:text-ink-950",
-                    )}
-                  >
-                    {active && <span className="absolute inset-y-1.5 -left-3 w-[3px] rounded-r bg-brand-500" />}
-                    <Icon className={cn("h-4 w-4 shrink-0", active ? "text-brand-600" : "text-ink-400 group-hover:text-ink-600")} />
-                    <span className="min-w-0 flex-1 truncate">{c.company}</span>
-                    {c.items > 0 && (
-                      <span className="tnum flex h-5 min-w-5 items-center justify-center rounded-full border border-ink-200 px-1.5 text-[11px] font-medium text-ink-500">
-                        {c.items}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          );
-        })}
+        {ots.length > 0 && (
+          <div className="space-y-0.5">
+            {catalogueHome && navLink(catalogueHome)}
+            {datasets.map((d) => {
+              const href = datasetHref(d.slug);
+              const active = path === href || path.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={d.slug}
+                  href={href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  title={d.draft ? `${d.title} (draft, staff only)` : d.title}
+                  className={cn(
+                    "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors",
+                    active ? "bg-ink-100 font-semibold text-ink-950" : "text-ink-600 hover:bg-ink-100/70 hover:text-ink-950",
+                  )}
+                >
+                  {active && <span className="absolute inset-y-1.5 -left-3 w-[3px] rounded-r bg-brand-500" />}
+                  <CategoryIcon
+                    category={d.category}
+                    className={cn("h-4 w-4 shrink-0", active ? "text-brand-600" : "text-ink-400 group-hover:text-ink-600")}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                  {!d.draft && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-label="Live" />}
+                  <span className="tnum flex h-5 min-w-5 items-center justify-center rounded-full border border-ink-200 px-1.5 text-[11px] font-medium text-ink-500">
+                    {d.sampleCount}
+                  </span>
+                </Link>
+              );
+            })}
+            {otsRest.length > 0 && <div className={cn(datasets.length > 0 && "pt-2")}>{otsRest.map(navLink)}</div>}
+          </div>
+        )}
 
         {explore.length > 0 && (
           <div className="mt-4 border-t border-ink-100 pt-3">
@@ -258,11 +287,8 @@ function Sidebar({
         )}
       </nav>
 
-      <div className="border-t border-ink-100 px-5 py-4 text-[11.5px] leading-relaxed text-ink-500">
-        {signedIn
-          ? "Internal use only. Sample previews and downloads are recorded."
-          : "Pipeline data is open to view. Sample files need an Ethara Google sign-in."}
-        <a href="https://ethara.ai" target="_blank" rel="noreferrer" className="mt-1.5 flex items-center gap-1 font-medium text-brand-700 hover:underline">
+      <div className="border-t border-ink-100 px-5 py-3 text-[11.5px] text-ink-500">
+        <a href="https://ethara.ai" target="_blank" rel="noreferrer" className="flex items-center gap-1 font-medium text-brand-700 hover:underline">
           ethara.ai <ExternalLink className="h-3 w-3" />
         </a>
       </div>
@@ -287,11 +313,13 @@ function SignInButton() {
 export function AppShell({
   items,
   catalog,
+  datasets,
   user,
   children,
 }: {
   items: NavItem[];
   catalog: CatalogGroup[];
+  datasets: SidebarDataset[];
   user: ShellUser | null;
   children: ReactNode;
 }) {
@@ -300,13 +328,13 @@ export function AppShell({
   return (
     <div className="min-h-screen">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] lg:block">
-        <Sidebar items={items} catalog={catalog} signedIn={Boolean(user)} />
+        <Sidebar items={items} catalog={catalog} datasets={datasets} signedIn={Boolean(user)} />
       </aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink-950/40" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 shadow-pop">
-            <Sidebar items={items} catalog={catalog} signedIn={Boolean(user)} onNavigate={() => setOpen(false)} />
+            <Sidebar items={items} catalog={catalog} datasets={datasets} signedIn={Boolean(user)} onNavigate={() => setOpen(false)} />
           </aside>
           <button
             className="absolute left-[296px] top-4 rounded-md bg-white p-1.5 text-ink-700 shadow-pop"

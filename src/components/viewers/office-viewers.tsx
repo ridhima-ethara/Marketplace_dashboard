@@ -6,7 +6,7 @@ import { GridTable } from "./grid-table";
 import { PARSE_LIMIT, TEXT_LIMIT, TruncationNote, ViewerError, ViewerLoading, sanitizeHtml, useFileBytes, type ViewerProps } from "./common";
 import { cn } from "@/components/ui/primitives";
 
-const TOO_BIG = "This file is too large to render in the browser. Download it to open locally.";
+const TOO_BIG = "This file is too large to render in the browser.";
 
 // ---- CSV / TSV ---------------------------------------------------------------
 export function CsvViewer({ src, file }: ViewerProps) {

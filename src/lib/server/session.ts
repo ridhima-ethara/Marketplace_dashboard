@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { query, queryOne } from "./db";
 import { env } from "./env";
+import { clientIpFrom } from "./client-ip";
 import { hashToken, randomToken } from "./crypto";
 import { recordLoginEvent, type AuditActor } from "./audit";
 import { PUBLIC_PERMISSIONS, effectivePermissions, type Permission, type Role } from "../shared/permissions";
@@ -39,7 +40,7 @@ type SessionRow = {
 
 export async function clientInfo() {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+  const ip = clientIpFrom(h);
   return { ip, userAgent: h.get("user-agent") };
 }
 
@@ -175,7 +176,7 @@ export function viewerCan(u: CurrentUser | null, p: Permission): boolean {
 
 /** The page path + query the browser asked for (set by src/proxy.ts). */
 async function requestedPath(): Promise<string> {
-  return (await headers()).get(PATH_HEADER) ?? "/pipeline";
+  return (await headers()).get(PATH_HEADER) ?? "/";
 }
 
 /** Sends the visitor through Google sign-in and back to the page they asked for. */
@@ -191,7 +192,7 @@ export async function requireUser(): Promise<CurrentUser> {
 
 export async function requirePermission(p: Permission): Promise<CurrentUser> {
   const u = await requireUser();
-  if (!can(u, p)) redirect("/forbidden");
+  if (!can(u, p)) redirect(u.role === "buyer" ? "/catalogue" : "/forbidden");
   return u;
 }
 
@@ -204,5 +205,6 @@ export async function requireViewer(p: Permission): Promise<CurrentUser | null> 
   const u = await getCurrentUser();
   if (viewerCan(u, p)) return u;
   if (!u) return redirectToSignIn();
-  redirect("/forbidden");
+  // External buyers only ever have the catalogue; send them back to it.
+  redirect(u.role === "buyer" ? "/catalogue" : "/forbidden");
 }

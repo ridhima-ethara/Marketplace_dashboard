@@ -121,7 +121,7 @@ export function unsupportedReason(name: string, mimeType: string): string {
   const reasons: Record<string, string> = {
     doc: "Legacy Word (.doc) files use a binary format with no reliable in-browser renderer. Convert to .docx or PDF for inline preview.",
     ppt: "Legacy PowerPoint (.ppt) files use a binary format with no reliable in-browser renderer. Convert to .pptx or PDF for inline preview.",
-    zip: "This archive has no images or saved model previews inside. Download it to inspect the files.",
+    zip: "This archive has no images or saved model previews inside.",
     rar: "Archives are not unpacked in the browser.",
     "7z": "Archives are not unpacked in the browser.",
     sldprt: "This SolidWorks part has no preview image saved in it (older than SolidWorks 2015, or saved without one).",

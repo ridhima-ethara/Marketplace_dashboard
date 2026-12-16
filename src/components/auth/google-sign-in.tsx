@@ -17,7 +17,7 @@ declare global {
 }
 
 const MESSAGES: Record<string, string> = {
-  not_authorized: "This Google account isn't authorised for Ethara sample data. Ask an admin to approve your company email.",
+  not_authorized: "This account doesn't have access yet. Your Ethara contact can approve it.",
   disabled: "Your access has been disabled. Contact an Ethara admin if you think this is a mistake.",
   unverified: "Google didn't confirm this email address as verified, so sign-in was refused.",
   verification: "We couldn't verify the sign-in token from Google. Please try again.",

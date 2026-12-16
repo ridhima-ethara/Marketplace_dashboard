@@ -14,8 +14,8 @@ export default function Forbidden() {
       <p className="mt-2 max-w-md text-sm text-ink-500">
         Your role doesn&apos;t include the permission this page needs. An admin can change your access in User Management.
       </p>
-      <Link href="/pipeline" className={buttonClass("primary", "md", "mt-6")}>
-        Back to overview
+      <Link href="/catalogue" className={buttonClass("primary", "md", "mt-6")}>
+        Back to catalogue
       </Link>
     </div>
   );

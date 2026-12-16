@@ -29,6 +29,14 @@ export const env = {
   get appUrl() {
     return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
   },
+  /** Proxies in front of the app that append to X-Forwarded-For (0 = none). */
+  get trustedProxyHops() {
+    const raw = process.env.TRUSTED_PROXY_HOPS?.trim();
+    if (!raw) return 1;
+    const n = Number.parseInt(raw, 10);
+    if (!Number.isInteger(n) || n < 0 || n > 10) throw new Error("TRUSTED_PROXY_HOPS must be a whole number from 0 to 10");
+    return n;
+  },
   get isProduction() {
     return process.env.NODE_ENV === "production";
   },
@@ -77,5 +85,46 @@ export const env = {
   /** Files up to this size are cached on disk for repeat previews. */
   get previewCacheMaxBytes() {
     return int("PREVIEW_CACHE_MAX_BYTES", 50 * 1024 * 1024);
+  },
+  /** Ethara's own store for catalogue sample files (a persistent volume in production). */
+  get sampleStorageDir() {
+    return process.env.SAMPLE_STORAGE_DIR?.trim() || "storage/samples";
+  },
+  get maxSampleBytes() {
+    return int("MAX_SAMPLE_MB", 500) * 1024 * 1024;
+  },
+  /** Where showcase sample files live: this server's disk, or the S3 bucket. */
+  get sampleStore(): "local" | "s3" {
+    const v = process.env.SAMPLE_STORE?.trim().toLowerCase() || "local";
+    if (v !== "local" && v !== "s3") throw new Error("SAMPLE_STORE must be local or s3");
+    return v;
+  },
+  // --- S3 (catalogue files; credentials come from the AWS environment or an IAM role) ---
+  get s3Bucket() {
+    return process.env.S3_BUCKET?.trim() || "";
+  },
+  get s3Region() {
+    return process.env.S3_REGION?.trim() || process.env.AWS_REGION?.trim() || "";
+  },
+  /** Folder in the bucket that mirrors the Drive folder, e.g. catalogue/CAD/... */
+  get s3Prefix() {
+    return (process.env.S3_PREFIX?.trim() || "catalogue").replace(/^\/+|\/+$/g, "");
+  },
+  // --- Email (enquiry and access-request notifications to the team) ---
+  get smtpConfigured() {
+    return Boolean(process.env.SMTP_HOST?.trim() && process.env.MAIL_FROM?.trim());
+  },
+  get smtp() {
+    return {
+      host: required("SMTP_HOST"),
+      port: int("SMTP_PORT", 587),
+      user: process.env.SMTP_USER?.trim() || undefined,
+      pass: process.env.SMTP_PASS || undefined,
+      from: required("MAIL_FROM"),
+    };
+  },
+  /** Ethara inboxes told about new enquiries and buyer access requests. */
+  get notifyEmails() {
+    return list("NOTIFY_EMAILS");
   },
 };

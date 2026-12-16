@@ -117,7 +117,7 @@ export function TiffViewer({ src, file }: ViewerProps) {
     })().catch((e: Error) => setDecodeError(e.message));
   }, [data]);
 
-  if (tooBig) return <ViewerError message="This TIFF is too large to decode in the browser. Download it to view." />;
+  if (tooBig) return <ViewerError message="This TIFF is too large to decode in the browser." />;
   if (error || decodeError) return <ViewerError message={error ?? decodeError!} />;
   if (loading || !pages.length) return <ViewerLoading label="Decoding TIFF…" />;
   return (

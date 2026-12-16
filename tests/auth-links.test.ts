@@ -7,7 +7,7 @@ describe("post-sign-in return URL", () => {
   });
   it("rejects open redirects and API targets", () => {
     for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "/api/companies/L-001/drive/files/x/content", "javascript:alert(1)", "", null]) {
-      expect(safeReturnTo(bad)).toBe("/pipeline");
+      expect(safeReturnTo(bad)).toBe("/");
     }
   });
   it("builds a login URL that encodes the destination", () => {
@@ -16,11 +16,12 @@ describe("post-sign-in return URL", () => {
 });
 
 describe("which pages need a session", () => {
-  it("dashboard pages are public", () => {
-    for (const p of ["/pipeline", "/companies/L-001"]) expect(isProtectedPage(p)).toBe(false);
+  it("the root, the login page and the catalogue are open", () => {
+    for (const p of ["/", "/login", "/catalogue", "/catalogue/some-dataset", "/catalogue/some-dataset/sample-id"]) expect(isProtectedPage(p)).toBe(false);
   });
-  it("audit and admin pages need sign-in", () => {
-    for (const p of ["/audit", "/admin/users", "/admin/settings"]) expect(isProtectedPage(p)).toBe(true);
-    expect(isProtectedPage("/auditx")).toBe(false);
+  it("every staff page needs sign-in", () => {
+    for (const p of ["/pipeline", "/companies/L-001", "/cataloguex", "/audit", "/admin/users", "/admin/settings", "/admin/catalogue", "/insights", "/auditx"]) {
+      expect(isProtectedPage(p)).toBe(true);
+    }
   });
 });

@@ -19,6 +19,9 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/drive.readonly",
 ];
 
+/** Sign-in only: identity, no Drive. Used for everyone, including external buyers. */
+export const SIGNIN_SCOPES = ["openid", "email", "profile"];
+
 const JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
 export function redirectUri() {
@@ -29,23 +32,37 @@ export function pkceChallenge(verifier: string) {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-export function buildAuthUrl(p: { state: string; nonce: string; codeVerifier: string; forceConsent: boolean; loginHint?: string; selectAccount?: boolean }) {
+export function buildAuthUrl(p: {
+  state: string;
+  nonce: string;
+  codeVerifier: string;
+  forceConsent: boolean;
+  loginHint?: string;
+  selectAccount?: boolean;
+  /** "signin" asks for identity only (no Drive, no Workspace hint), so external buyers can use it. */
+  purpose?: "signin" | "drive";
+}) {
+  const drive = p.purpose !== "signin";
   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   u.searchParams.set("client_id", env.googleClientId);
   u.searchParams.set("redirect_uri", redirectUri());
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", GOOGLE_SCOPES.join(" "));
+  u.searchParams.set("scope", (drive ? GOOGLE_SCOPES : SIGNIN_SCOPES).join(" "));
   u.searchParams.set("state", p.state);
   u.searchParams.set("nonce", p.nonce);
   u.searchParams.set("code_challenge", pkceChallenge(p.codeVerifier));
   u.searchParams.set("code_challenge_method", "S256");
-  u.searchParams.set("access_type", "offline");
-  u.searchParams.set("include_granted_scopes", "true");
-  // Consent is needed whenever no refresh token is held yet, so Drive keeps working across sessions.
-  u.searchParams.set("prompt", [p.selectAccount && "select_account", p.forceConsent ? "consent" : "none"].filter(Boolean).join(" "));
+  if (drive) {
+    u.searchParams.set("access_type", "offline");
+    u.searchParams.set("include_granted_scopes", "true");
+    // Consent is needed whenever no refresh token is held yet, so Drive keeps working across sessions.
+    u.searchParams.set("prompt", [p.selectAccount && "select_account", p.forceConsent ? "consent" : "none"].filter(Boolean).join(" "));
+    // Hint only — the domain is enforced server-side after token verification.
+    if (env.allowedEmailDomains.length === 1) u.searchParams.set("hd", env.allowedEmailDomains[0]);
+  } else if (p.selectAccount) {
+    u.searchParams.set("prompt", "select_account");
+  }
   if (p.loginHint) u.searchParams.set("login_hint", p.loginHint);
-  // Hint only — the domain is enforced server-side after token verification.
-  if (env.allowedEmailDomains.length === 1) u.searchParams.set("hd", env.allowedEmailDomains[0]);
   return u.toString();
 }
 

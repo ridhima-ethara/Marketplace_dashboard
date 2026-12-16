@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import DOMPurify from "dompurify";
 import { ErrorState, cn } from "@/components/ui/primitives";
 
 export type ViewerFile = {
@@ -130,23 +131,24 @@ export function requestFullscreen(el: HTMLElement | null) {
   else el.requestFullscreen?.().catch(() => {});
 }
 
-/** Removes script-capable markup from HTML produced by document converters. */
+/**
+ * Removes script-capable markup from HTML produced by document converters.
+ * DOMPurify handles the obfuscated forms (java\tscript:, entities, SVG and
+ * MathML tricks) a hand-written filter misses.
+ */
 export function sanitizeHtml(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.querySelectorAll("script,style,iframe,object,embed,link,meta,form,input,button").forEach((n) => n.remove());
-  doc.querySelectorAll("*").forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const n = attr.name.toLowerCase();
-      const v = attr.value.trim().toLowerCase();
-      if (n.startsWith("on")) el.removeAttribute(attr.name);
-      if ((n === "href" || n === "src" || n === "xlink:href") && (v.startsWith("javascript:") || (v.startsWith("data:") && !v.startsWith("data:image/")))) {
-        el.removeAttribute(attr.name);
-      }
-    }
-    if (el.tagName === "A") {
-      el.setAttribute("target", "_blank");
-      el.setAttribute("rel", "noopener noreferrer nofollow");
-    }
+  const clean = DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "iframe", "object", "embed", "link", "meta", "base"],
+    FORBID_ATTR: ["style", "srcset"],
+    // Links may go to the web or mail; images may be inline data (Word embeds them that way).
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|data:image\/(?:png|jpe?g|gif|webp|bmp);)/i,
+    RETURN_DOM: true,
   });
-  return doc.body.innerHTML;
+  if (!clean) return "";
+  clean.querySelectorAll("a").forEach((a) => {
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer nofollow");
+  });
+  return clean.innerHTML;
 }

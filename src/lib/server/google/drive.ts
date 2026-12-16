@@ -1,5 +1,10 @@
 import "server-only";
 import { getGoogleAccessToken } from "./oauth";
+import { SERVICE_ACCOUNT, serviceAccountToken } from "./service-account";
+
+/** userId is a signed-in user's id, or SERVICE_ACCOUNT for the catalogue's service account. */
+const tokenFor = (userId: string, force = false) =>
+  userId === SERVICE_ACCOUNT ? serviceAccountToken(force) : getGoogleAccessToken(userId, force);
 
 const API = "https://www.googleapis.com/drive/v3";
 export const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -31,7 +36,7 @@ export class DriveError extends Error {
 const FILE_FIELDS = "id,name,mimeType,size,modifiedTime,md5Checksum,parents,shortcutDetails,capabilities(canDownload),trashed";
 
 async function driveFetch(userId: string, url: string, init: RequestInit = {}): Promise<Response> {
-  let token = await getGoogleAccessToken(userId);
+  let token = await tokenFor(userId);
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(url, {
       ...init,
@@ -39,7 +44,7 @@ async function driveFetch(userId: string, url: string, init: RequestInit = {}): 
       cache: "no-store",
     });
     if (res.status === 401 && attempt === 0) {
-      token = await getGoogleAccessToken(userId, true);
+      token = await tokenFor(userId, true);
       continue;
     }
     if (res.ok || res.status === 206) return res;

@@ -37,4 +37,9 @@ async function main() {
     process.exitCode = 1;
   } else console.log("OK: every source field matches the database and only non-Dropped records are active");
 }
-main().finally(() => pool().end());
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => pool().end());

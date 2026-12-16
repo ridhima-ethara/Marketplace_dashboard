@@ -49,3 +49,13 @@ next-env.d.ts
 
 # Source tracker CSV (business data; kept local)
 /data/source/*.csv
+
+# Catalogue sample files (Ethara-owned storage; production uses a persistent volume)
+/storage
+
+# Keys and credentials (never commit)
+*.key
+*.p12
+*.pfx
+*service-account*.json
+/secrets/

@@ -21,6 +21,8 @@ export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL(signInHref(returnTo), env.appUrl));
   if (!env.googleConfigured) return NextResponse.redirect(new URL(returnTo, env.appUrl));
+  // Buyers never get Drive access: catalogue samples are served from Ethara's own storage.
+  if (user.role === "buyer") return NextResponse.redirect(new URL("/catalogue", env.appUrl));
 
   const { ip } = await clientInfo();
   if (!rateLimit(`drive-auth:${ip ?? "unknown"}`, 30, 300)) return NextResponse.redirect(new URL(returnTo, env.appUrl));

@@ -7,6 +7,7 @@ export const metadata = { title: "User Activity & Audit Logs" };
 
 export default async function AuditPage() {
   const user = await requireUser();
+  if (user.role === "buyer") redirect("/catalogue");
   if (!can(user, "audit.view_all") && !can(user, "audit.view_own")) redirect("/forbidden");
   const scope = can(user, "audit.view_all") ? "all" : "own";
   return (

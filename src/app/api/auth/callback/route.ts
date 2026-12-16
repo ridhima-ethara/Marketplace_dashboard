@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { env } from "@/lib/server/env";
 import { queryOne } from "@/lib/server/db";
 import { exchangeCode, storeTokens, verifyIdToken, type GoogleIdClaims } from "@/lib/server/google/oauth";
-import { companyFromPath, signInWithClaims } from "@/lib/server/google/identity";
+import { companyFromPath, landingFor, needsDriveGrant, signInWithClaims } from "@/lib/server/google/identity";
 import { recordLoginEvent } from "@/lib/server/audit";
 import { clientInfo, getCurrentUser } from "@/lib/server/session";
 import { recordAudit } from "@/lib/server/audit";
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   try {
     flow = JSON.parse(raw ?? "");
   } catch {
-    return NextResponse.redirect(new URL("/pipeline", env.appUrl));
+    return NextResponse.redirect(new URL("/catalogue", env.appUrl));
   }
   const returnTo = safeReturnTo(flow.returnTo);
   const back = (q: string) => NextResponse.redirect(new URL(`${returnTo}${returnTo.includes("?") ? "&" : "?"}${q}`, env.appUrl));
@@ -107,5 +107,8 @@ async function completeSignIn(url: URL, flow: { state: string; nonce: string; co
   const out = await signInWithClaims(claims, { returnTo, ip, userAgent, idp: "google" });
   if (!out.ok) return fail(out.reason);
   if (tokens.scope.includes("drive.readonly")) await storeTokens(out.userId, tokens);
-  return NextResponse.redirect(new URL(returnTo, env.appUrl));
+  const landing = landingFor(out.role, returnTo);
+  if (await needsDriveGrant(out.userId, out.role))
+    return NextResponse.redirect(new URL(`/api/auth/drive?returnTo=${encodeURIComponent(landing)}`, env.appUrl));
+  return NextResponse.redirect(new URL(landing, env.appUrl));
 }

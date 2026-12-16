@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -17,9 +17,16 @@
     "drive:index": "tsx --conditions=react-server --env-file=.env.local scripts/index-drive.ts",
     "db:sync-sheet": "tsx --conditions=react-server --env-file=.env.local scripts/sync-sheet.ts",
     "jobs:maintenance": "tsx scripts/maintenance.ts",
-    "db:backup": "bash scripts/backup.sh"
+    "db:backup": "bash scripts/backup.sh",
+    "start:prod": "tsx scripts/migrate.ts && next start",
+    "catalogue:import": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/catalogue-import.ts",
+    "catalogue:index": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/catalogue-index.ts",
+    "catalogue:sync": "bash scripts/catalogue-sync.sh",
+    "catalogue:s3": "bash scripts/catalogue-s3-publish.sh",
+    "catalogue:s3:stream": "bash scripts/catalogue-s3-stream.sh"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/lang-xml": "^6.1.0",
@@ -32,11 +39,13 @@
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "dicom-parser": "^1.8.21",
+    "dompurify": "^3.5.1",
     "fflate": "^0.8.4",
     "jose": "^6.3.1",
     "lucide-react": "^1.91.0",
     "mammoth": "^1.13.1",
     "next": "16.5.1",
+    "nodemailer": "^10.6.7",
     "occt-import-js": "^0.0.23",
     "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438",
@@ -57,6 +66,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/papaparse": "^5.5.3",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
@@ -71,5 +81,9 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "echarts": "^6.1.0",
+    "uuid": "^11.1.1"
   }
 }

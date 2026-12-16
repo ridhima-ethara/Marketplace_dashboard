@@ -5,7 +5,7 @@ import { clientInfo } from "@/lib/server/session";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { recordLoginEvent } from "@/lib/server/audit";
 import { logger } from "@/lib/server/logger";
-import { GIS_NONCE_COOKIE, hasDriveAccess, signInWithClaims, verifyGisCredential } from "@/lib/server/google/identity";
+import { GIS_NONCE_COOKIE, landingFor, needsDriveGrant, signInWithClaims, verifyGisCredential } from "@/lib/server/google/identity";
 import { safeReturnTo } from "@/lib/shared/auth-links";
 
 const IDP = "google_identity_services";
@@ -59,6 +59,7 @@ export async function POST(req: Request) {
   const out = await signInWithClaims(claims, { returnTo, ip, userAgent, idp: IDP });
   if (!out.ok) return json(403, { error: out.reason });
 
-  const redirect = (await hasDriveAccess(out.userId)) ? returnTo : `/api/auth/drive?returnTo=${encodeURIComponent(returnTo)}`;
+  const landing = landingFor(out.role, returnTo);
+  const redirect = (await needsDriveGrant(out.userId, out.role)) ? `/api/auth/drive?returnTo=${encodeURIComponent(landing)}` : landing;
   return json(200, { redirect });
 }

@@ -4,12 +4,14 @@ import { query, queryOne } from "./db";
 export const SETTING_KEYS = {
   auto_provision_domain_users: "Automatically admit verified users from allowed Workspace domains as Team Members",
   drive_listing_cache_minutes: "Minutes to reuse a cached folder listing (access is still re-checked per user)",
+  buyer_open_signup: "Let anyone with a verified email sign in to the OTS catalogue as a buyer (otherwise only the buyer access list)",
 } as const;
 export type SettingKey = keyof typeof SETTING_KEYS;
 
 export const SETTING_DEFAULTS: Record<SettingKey, unknown> = {
   auto_provision_domain_users: true,
   drive_listing_cache_minutes: 10,
+  buyer_open_signup: false,
 };
 
 export async function getSetting<T>(key: SettingKey): Promise<T | null> {
