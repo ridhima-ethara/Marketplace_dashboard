@@ -5,6 +5,8 @@ import { createSession } from "./session";
 import { recordAudit, recordLoginEvent } from "./audit";
 import { buyerAccessFor, isStaffDomain, normaliseEmail } from "./buyer-access";
 import { requestBuyerAccess } from "./google/identity";
+import { getSetting } from "./settings";
+import { notifyTeam } from "./mailer";
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { isProtectedAdmin, type Role } from "../shared/permissions";
 
@@ -12,11 +14,12 @@ import { isProtectedAdmin, type Role } from "../shared/permissions";
  * Email and password accounts.
  *
  * Buyers sign themselves up. There are no codes or links, so owning the email
- * is never proven. Access therefore still goes through the buyer list: a
- * sign-up is let in at once only when its exact email is on the list (an
- * admin added it); anyone else waits for approval on the Buyer Access page.
- * A domain entry or open sign-up is not enough for a password account, since
- * anyone could type any address at that domain.
+ * is never proven. A sign-up is let in at once when its exact email is on the
+ * buyer list (an admin added it), or when "open sign-up" is on: the team has
+ * chosen to let anyone browse the catalogue, so the email is accepted as typed,
+ * marked as not verified, and the team is told. Otherwise it waits for
+ * approval on the Buyer Access page. A domain entry alone is never enough for
+ * a password account, since anyone could type any address at that domain.
  *
  * Ethara staff and admins can't sign themselves up, for the same reason: an
  * admin account must never go to whoever claims its email first. Their
@@ -43,9 +46,11 @@ export function isStaffEmail(email: string): boolean {
   return isStaffDomain(email) || isProtectedAdmin(email) || env.bootstrapAdminEmails.includes(email);
 }
 
-/** Exact-email approval, which a password account needs (see above). */
-async function approvedByEmail(email: string): Promise<boolean> {
-  return (await buyerAccessFor(email)).via === "buyer_access:email";
+/** How a password sign-up is let in (see above), or null when it must wait for approval. */
+async function passwordApproval(email: string): Promise<"buyer_access:email" | "open_signup" | null> {
+  if ((await buyerAccessFor(email)).via === "buyer_access:email") return "buyer_access:email";
+  if ((await getSetting<boolean>("buyer_open_signup")) === true) return "open_signup";
+  return null;
 }
 
 async function startSession(userId: string, email: string, role: Role, ctx: Ctx, event: "signed_in" | "signed_up") {
@@ -59,19 +64,32 @@ async function startSession(userId: string, email: string, role: Role, ctx: Ctx,
       result: "success",
       resourceType: "page",
       resourceId: ctx.returnTo.split(/[?#]/)[0],
-      metadata: { idp: PASSWORD_IDP, requested: ctx.returnTo, role, ...(event === "signed_up" ? { firstSignIn: true } : {}) },
+      metadata: { idp: PASSWORD_IDP, emailVerified: false, requested: ctx.returnTo, role, ...(event === "signed_up" ? { firstSignIn: true } : {}) },
     },
   );
 }
 
 /** Creates the buyer account (with its password) from an approved sign-up. */
-async function createBuyer(email: string, name: string | null, hash: string): Promise<string> {
+async function createBuyer(
+  email: string,
+  name: string | null,
+  organisation: string | null,
+  hash: string,
+  via: "buyer_access:email" | "open_signup",
+): Promise<string> {
   const user = await queryOne<{ id: string }>(
-    `INSERT INTO users (email, name, idp, role, provisioned_by) VALUES ($1, $2, $3, 'buyer', 'buyer_access:email') RETURNING id`,
-    [email, name, PASSWORD_IDP],
+    `INSERT INTO users (email, name, idp, role, provisioned_by) VALUES ($1, $2, $3, 'buyer', $4) RETURNING id`,
+    [email, name, PASSWORD_IDP, via === "open_signup" ? "open_signup:password" : via],
   );
   await query(`INSERT INTO user_passwords (user_id, hash) VALUES ($1, $2)`, [user!.id, hash]);
   await query(`DELETE FROM password_signups WHERE email = $1`, [email]);
+  if (via === "open_signup") {
+    await notifyTeam(
+      `New catalogue account (email not verified): ${email}`,
+      `${name ?? "Someone"} (${email}${organisation ? `, ${organisation}` : ""}) created a catalogue account with email and password while open sign-up is on. The email address was not verified.\n\nReview buyers: ${env.appUrl}/admin/buyers`,
+      email,
+    );
+  }
   return user!.id;
 }
 
@@ -100,8 +118,9 @@ export async function signUpWithPassword(
     [email, name, organisation, hash, ctx.ip],
   );
 
-  if (await approvedByEmail(email)) {
-    const userId = await createBuyer(email, name, hash);
+  const via = await passwordApproval(email);
+  if (via) {
+    const userId = await createBuyer(email, name, organisation, hash, via);
     await startSession(userId, email, "buyer", ctx, "signed_up");
     return { ok: true, userId, role: "buyer" };
   }
@@ -137,14 +156,18 @@ export async function signInWithPassword(input: { email: string; password: strin
   // Only buyers sign up, so a staff email without an account is simply unknown.
   const signup = isStaffEmail(email)
     ? null
-    : await queryOne<{ hash: string; name: string | null }>(`SELECT hash, name FROM password_signups WHERE email = $1`, [email]);
+    : await queryOne<{ hash: string; name: string | null; organisation: string | null }>(
+        `SELECT hash, name, organisation FROM password_signups WHERE email = $1`,
+        [email],
+      );
   if (!signup) {
     await burnPasswordCheck(password);
     return fail("invalid", "unknown_email");
   }
   if (!(await verifyPassword(password, signup.hash))) return fail("invalid", "wrong_password");
-  if (!(await approvedByEmail(email))) return fail("pending", "not_approved_yet");
-  const userId = await createBuyer(email, signup.name, signup.hash);
+  const via = await passwordApproval(email);
+  if (!via) return fail("pending", "not_approved_yet");
+  const userId = await createBuyer(email, signup.name, signup.organisation, signup.hash, via);
   await startSession(userId, email, "buyer", ctx, "signed_up");
   return { ok: true, userId, role: "buyer" };
 }

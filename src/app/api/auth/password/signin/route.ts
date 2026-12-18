@@ -1,3 +1,4 @@
+import { env } from "@/lib/server/env";
 import { clientInfo } from "@/lib/server/session";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { landingFor } from "@/lib/server/google/identity";
@@ -7,6 +8,7 @@ import { safeReturnTo } from "@/lib/shared/auth-links";
 
 /** Email and password sign-in, for buyers and staff. Responds with where to go next. */
 export async function POST(req: Request) {
+  if (!env.passwordSignIn) return json(404, { error: "not_found" });
   if (!sameOrigin(req)) return json(403, { error: "bad_origin" });
   const body = await readJson(req);
   const email = str(body?.email, 254).trim().toLowerCase();

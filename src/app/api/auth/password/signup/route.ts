@@ -1,3 +1,4 @@
+import { env } from "@/lib/server/env";
 import { clientInfo } from "@/lib/server/session";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { landingFor } from "@/lib/server/google/identity";
@@ -10,6 +11,7 @@ import { safeReturnTo } from "@/lib/shared/auth-links";
  * the exact email is on the buyer list; otherwise it waits for approval.
  */
 export async function POST(req: Request) {
+  if (!env.passwordSignIn) return json(404, { error: "not_found" });
   if (!sameOrigin(req)) return json(403, { error: "bad_origin" });
   const body = await readJson(req);
   const email = str(body?.email, 254);

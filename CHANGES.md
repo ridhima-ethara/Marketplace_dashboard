@@ -1,6 +1,6 @@
 # Changes pushed by Sathvik and file storage
 
-This file lists what changed after the code was taken from the original data sourcing dashboard (commit `625c2b1`, "Ethara AI data sourcing dashboard"). In short: the app gained a buyer-facing OTS data catalogue, buyer email and password sign-in, admin pages to run it, file storage in S3, and a round of security fixes. The sourcing dashboard itself works as before.
+This file lists what changed after the code was taken from the original data sourcing dashboard (commit `625c2b1`, "Ethara AI data sourcing dashboard"). In short: the app gained a buyer-facing OTS data catalogue, email and password sign-in, admin pages to run it, file storage in S3, and a round of security fixes. The sourcing dashboard itself works as before.
 
 About 130 files changed (8,000 lines added, 350 removed). Four database migrations were added (006 to 009); run `npm run db:migrate` after pulling.
 
@@ -17,19 +17,24 @@ A catalogue that buyers (prospective data customers) can browse. It is separate 
 
 Main code: `src/lib/server/ots-catalogue.ts`, `catalogue-view.ts`, `catalogue-files.ts`, `catalogue-previews.ts`, `office-repair.ts`, `src/components/catalogue/`, `src/app/(app)/catalogue/`, `src/app/api/catalogue/`.
 
-## 2. Buyer sign-in (new)
+## 2. Sign-in
 
-- **Buyer role**: buyers can only see the catalogue. Staff roles are unchanged.
-- **Email and password**: buyers sign up and sign in with email and password. Passwords are stored only as scrypt hashes.
-- **Approval**: a sign-up from an email that is already on the Buyer Access list is approved at once. Any other sign-up waits on the Buyer Access page until staff approve it.
-- **Staff and admins**: they sign in with email and password too, but can't sign themselves up, so an admin account can never go to whoever claims its email first.
-  - Their password is set by someone with server access: `npm run auth:set-password -- <email>`. The account must first exist in User Management; a first admin listed in `BOOTSTRAP_ADMIN_EMAILS` is created by the command.
+People sign in with an email address and a password, any address (Gmail, Outlook, company mail).
+
+- **Buyer role (new)**: buyers can only see the catalogue. Staff roles are unchanged.
+- **Buyers sign themselves up**:
+  - While "open sign-up" is on (Buyer Access page), they get in at once. The email is not verified, so the account is marked `open_signup:password` and the team is emailed.
+  - With open sign-up off, a sign-up waits for staff approval unless its exact email is on the buyer list.
+- **Staff and admins** can't sign themselves up, so nobody can claim an admin account.
+  - Their password is set from the server: `npm run auth:set-password -- <email>`. The account must first exist in User Management; a first admin listed in `BOOTSTRAP_ADMIN_EMAILS` is created by the command.
   - Setting or resetting a password ends that person's open sessions and is recorded in the admin audit log.
-  - Google sign-in is optional for staff and only shown when Google keys are set.
-- **Rate limits**: sign-in is limited per IP and per email, and sign-up per IP.
-- **Dev login**: for running on localhost without Google keys. It works only when `NODE_ENV` is development and `DEV_LOGIN=1`, and only on localhost. The accounts come from `.env.local`.
+- **Security**: passwords are stored as scrypt hashes. Sign-in is rate limited per IP and per email, and sign-up per IP.
+- **Google sign-in**: optional and off. Setting `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` adds "Continue with Google".
+- **No Drive step**: staff are no longer sent to grant Google Drive access after signing in. `DRIVE_SAMPLES=1` brings it back for the sourcing pipeline's Drive sample previews.
+- **Dev login**: for running on localhost. It works only when `NODE_ENV` is development and `DEV_LOGIN=1`, and only on localhost. The accounts come from `.env.local`.
+- **Sign-in labels**: User Management shows how each person signs in, and the login log names the method.
 
-Main code: `src/lib/server/password-auth.ts`, `password-admin.ts`, `scripts/set-password.ts`, `passwords.ts`, `password-route.ts`, `buyer-access.ts`, `dev-login.ts`, `src/app/api/auth/password/`, `src/components/auth/password-sign-in.tsx`.
+Main code: `src/lib/server/password-auth.ts`, `password-admin.ts`, `scripts/set-password.ts`, `passwords.ts`, `buyer-access.ts`, `src/app/login/page.tsx`, `dev-login.ts`.
 
 ## 3. Admin pages (new)
 
@@ -134,7 +139,6 @@ rclone config create gdrive drive scope=drive.readonly
 Production settings to fill in:
 
 - `TRUSTED_PROXY_HOPS`
-- Google OAuth keys (optional; only for Google sign-in)
 - SMTP settings and `NOTIFY_EMAILS`
 - The S3 settings, with `SAMPLE_STORE=s3` and `CATALOGUE_SOURCE=s3`
 

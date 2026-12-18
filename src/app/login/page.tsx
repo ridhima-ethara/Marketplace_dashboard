@@ -62,20 +62,23 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[13px] text-emerald-800">You&apos;ve been signed out.</div>
         )}
 
-        <div className="mt-8">
-          <PasswordSignIn returnTo={returnTo} />
-        </div>
+        {/* Email and password is the sign-in. Google is offered too only when its keys are set. */}
+        {env.passwordSignIn && (
+          <div className="mt-8">
+            <PasswordSignIn returnTo={returnTo} />
+          </div>
+        )}
 
-        {/* Staff sign in with email and password too; Google is offered only when configured. */}
         {env.googleConfigured && (
           <>
-            <div className="mt-8 flex items-center gap-3 text-[12px] text-ink-400">
-              <div className="h-px flex-1 bg-ink-100" />
-              Ethara staff
-              <div className="h-px flex-1 bg-ink-100" />
-            </div>
-
-            <div className="mt-5">
+            {env.passwordSignIn && (
+              <div className="mt-8 flex items-center gap-3 text-[12px] text-ink-400">
+                <div className="h-px flex-1 bg-ink-100" />
+                or
+                <div className="h-px flex-1 bg-ink-100" />
+              </div>
+            )}
+            <div className={env.passwordSignIn ? "mt-5" : "mt-8"}>
               {env.gisButton ? (
                 <GoogleSignIn clientId={env.googleClientId} returnTo={returnTo} />
               ) : (
@@ -88,6 +91,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               )}
             </div>
           </>
+        )}
+
+        {!env.passwordSignIn && !env.googleConfigured && (
+          <div className="mt-8 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-900">
+            Sign-in isn&apos;t configured on this server (PASSWORD_SIGN_IN, or GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).
+          </div>
         )}
 
         {dev && (

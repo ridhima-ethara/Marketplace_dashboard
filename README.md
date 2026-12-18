@@ -25,14 +25,15 @@ npm run dev                     # http://localhost:3000
 
 ## Sign-in
 
-- **Buyers** sign up and sign in with email and password. Passwords are stored only as scrypt hashes.
-  - A sign-up whose exact email is on the Buyer Access list gets in at once.
-  - Every other sign-up waits on the Buyer Access page until staff approve it.
-  - Sign-in and sign-up are rate limited per IP and per email.
-- **Staff and admins** sign in with email and password too, but can't sign themselves up: an admin account must never go to whoever claims its email first.
-  - Add the person in User Management. Then someone with access to the server sets their password with `npm run auth:set-password -- <email>`.
-  - The same command creates a first admin listed in `BOOTSTRAP_ADMIN_EMAILS`, and resets anyone's password. It ends that person's open sessions and is recorded in the admin audit log.
-  - Google sign-in is optional for staff: it only appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
+People sign in with an email address and a password, any address (Gmail, Outlook, company mail). Passwords are stored only as scrypt hashes, and sign-in is rate limited per IP and per email.
+
+- **Buyers** sign themselves up.
+  - While "open sign-up" is on (Buyer Access page), they get in at once. The email is not verified, the account shows "added by open_signup:password" in User Management, and the team is emailed.
+  - With open sign-up off, a sign-up waits for approval unless its exact email is on the buyer list.
+- **Staff and admins** can't sign themselves up, so nobody can claim an admin account.
+  - Add the person in User Management. Then someone with server access sets their password with `npm run auth:set-password -- <email>`.
+  - The same command creates a first admin listed in `BOOTSTRAP_ADMIN_EMAILS`, and resets anyone's password.
+- **Google sign-in** is optional and off. Setting `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` adds a "Continue with Google" button.
 - **Sessions:** opaque httpOnly cookies, with only the SHA-256 stored, plus an absolute and an idle expiry.
 
 ## File storage
@@ -94,7 +95,9 @@ All settings are in `.env.example`. The main ones:
 | `BOOTSTRAP_ADMIN_EMAILS`, `ALLOWED_EMAIL_DOMAINS` | First admins (given a password with `auth:set-password`), and the staff email domain |
 | `SMTP_*`, `MAIL_FROM`, `NOTIFY_EMAILS` | Email for access requests and sign-up notices |
 | `TRUSTED_PROXY_HOPS` | Proxies in front of the app, for the real client IP (default 1) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: Google sign-in for staff |
+| `PASSWORD_SIGN_IN` | Email and password sign-in (on; `0` turns it off) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: adds "Continue with Google" (empty by default) |
+| `DRIVE_SAMPLES` | `1`: Drive previews for the sourcing pipeline (off by default) |
 | `DEV_LOGIN`, `DEV_LOGIN_ADMIN`, `DEV_LOGIN_BUYER` | Local sign-in only; leave empty in production |
 
 ## Design notes

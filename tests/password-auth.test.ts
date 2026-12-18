@@ -107,6 +107,21 @@ describe("sign-up and sign-in", () => {
     expect(await up("anyone@domainco.com")).toEqual({ ok: true, pending: true });
   });
 
+  it("lets any email in at once while open sign-up is on, marked as not verified", async () => {
+    await query(`INSERT INTO settings (key, value, updated_by) VALUES ('buyer_open_signup', 'true', 'test')
+                 ON CONFLICT (key) DO UPDATE SET value = 'true'`);
+    jar.clear();
+    expect(await up("someone@outlook.example")).toMatchObject({ ok: true, role: "buyer" });
+    expect(jar.size).toBe(1);
+    const u = await queryOne<{ provisioned_by: string }>(`SELECT provisioned_by FROM users WHERE email = 'someone@outlook.example'`);
+    expect(u?.provisioned_by).toBe("open_signup:password");
+    expect(await signInWithPassword({ email: "someone@outlook.example", password: PW }, ctx)).toMatchObject({ ok: true, role: "buyer" });
+    // Staff emails still can't sign themselves up.
+    expect(await up("another.person@ethara.ai")).toMatchObject({ ok: false, reason: "staff" });
+    await query(`UPDATE settings SET value = 'false' WHERE key = 'buyer_open_signup'`);
+    expect(await signInWithPassword({ email: "someone@outlook.example", password: PW }, ctx)).toMatchObject({ ok: false, reason: "not_authorized" });
+  });
+
   it("drops the pending sign-up when declined, so the email can try again", async () => {
     await up("declined@buyer.com");
     const req = await queryOne<{ id: number }>(`SELECT id FROM buyer_access_requests WHERE email = 'declined@buyer.com'`);

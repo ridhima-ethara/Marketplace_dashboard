@@ -207,9 +207,9 @@ export function landingFor(role: Role, returnTo: string): string {
   return returnTo;
 }
 
-/** Staff whose role includes sample previews need the one-time Drive grant; buyers never do. */
+/** Staff need the one-time Drive grant only when Drive sample previews are on (DRIVE_SAMPLES=1); buyers never do. */
 export async function needsDriveGrant(userId: string, role: Role): Promise<boolean> {
-  if (role === "buyer") return false;
+  if (role === "buyer" || !env.driveSamples) return false;
   return !(await hasDriveAccess(userId));
 }
 

@@ -50,6 +50,19 @@ export const env = {
   get gisButton() {
     return process.env.GOOGLE_GIS_BUTTON === "1";
   },
+  /** Email and password sign-in and sign-up: the main sign-in, on unless PASSWORD_SIGN_IN=0. */
+  get passwordSignIn() {
+    return process.env.PASSWORD_SIGN_IN !== "0";
+  },
+  /**
+   * The read-only Google Drive grant staff are asked for after signing in, for
+   * previewing seller samples in Drive (sourcing pipeline). Off by default: the
+   * catalogue's files come from S3, and the Drive scope makes Google warn
+   * about an unverified app.
+   */
+  get driveSamples() {
+    return process.env.DRIVE_SAMPLES === "1";
+  },
   get googleConfigured() {
     return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
   },
